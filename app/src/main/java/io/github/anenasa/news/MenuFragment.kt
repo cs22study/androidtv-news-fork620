@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 
@@ -31,15 +32,52 @@ class MenuFragment : Fragment() {
             // 吸收事件，不向下穿透
         }
 
+        val mainAct = activity as? MainActivity
+
+        // 顯示目前播放頻道與台標 Logo
+        val currentCard = view.findViewById<View>(R.id.menuCurrentChannelCard)
+        val currentIdx = mainAct?.channelNum ?: 0
+        val currentCh = mainAct?.channel?.getOrNull(currentIdx)
+        if (currentCh != null && currentCard != null) {
+            currentCard.visibility = View.VISIBLE
+            val logoView = view.findViewById<ImageView>(R.id.menuChannelLogo)
+            val nameView = view.findViewById<TextView>(R.id.menuChannelName)
+            val catView = view.findViewById<TextView>(R.id.menuChannelCategory)
+
+            nameView?.text = "$currentIdx. ${currentCh.name}"
+            val tags = currentCh.getCategoryTags()
+            if (tags.isNotEmpty()) {
+                catView?.text = "🏷️ ${tags.joinToString(" · ")}"
+                catView?.visibility = View.VISIBLE
+            } else {
+                catView?.visibility = View.GONE
+            }
+            if (logoView != null) {
+                ChannelLogoLoader.loadInto(
+                    requireContext(),
+                    logoView,
+                    currentCh.logo,
+                    currentCh.name,
+                    currentCh.category
+                )
+            }
+        }
+
         // 顯示目前畫面比例設定
         val aspectBtn = view.findViewById<Button>(R.id.btn_aspect_ratio)
-        val mainAct = activity as? MainActivity
         val modeText = when (mainAct?.aspectRatioMode) {
             1 -> "全螢幕拉伸 (Stretch)"
             2 -> "裁切填滿 (Crop)"
             else -> "自動保持 (Fit 預設)"
         }
         aspectBtn?.text = "📐 畫面比例：$modeText"
+
+        // 顯示目前點播播放速度設定
+        val speedBtn = view.findViewById<Button>(R.id.btn_playback_speed)
+        val speedLabel = VodPlaybackHelper.formatSpeedLabel(
+            mainAct?.vodPlaybackSpeed ?: VodPlaybackHelper.DEFAULT_VOD_SPEED
+        )
+        speedBtn?.text = "⚡ 點播速度：$speedLabel"
 
         // 顯示目前 LocalWebServer 運作位址
         val ipTextView = view.findViewById<TextView>(R.id.menu_web_ip)

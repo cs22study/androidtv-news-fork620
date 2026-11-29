@@ -48,14 +48,31 @@ object LocalWebServer {
         fun onPlayChannel(index: Int)
         fun onRemoteKey(keyCode: Int)
         fun onToggleAspectRatio() {}
+        fun onCyclePlaybackSpeed() {}
+        fun onVodSeek(deltaMs: Long) {}
         fun onChannelAdd(
             name: String,
             url: String,
             format: String,
             volume: String,
             header: String,
-            isWebView: Boolean
+            isWebView: Boolean,
+            logo: String = "",
+            category: String = ""
         )
+        fun onChannelUpdate(
+            index: Int,
+            name: String,
+            url: String,
+            format: String,
+            volume: String,
+            header: String,
+            isWebView: Boolean,
+            logo: String,
+            category: String
+        ): Boolean = false
+        fun onToggleFavorite(index: Int): Boolean? = null
+        fun onReorderChannels(orderIndices: List<Int>): Boolean = false
         fun onToggleHidden(index: Int)
         fun onChannelsImported(channels: List<Channel>): Int
         fun getChannelList(): List<Channel>
@@ -250,7 +267,7 @@ object LocalWebServer {
                         put("status", "ok")
                         put("ip", localIp)
                         put("port", activePort)
-                        put("version", "6.2.4")
+                        put("version", "6.2.5")
                         put("channelCount", channelCount)
                         put("currentChannelIndex", currentIdx)
                     }
@@ -264,11 +281,14 @@ object LocalWebServer {
                     channels.forEachIndexed { index, ch ->
                         val obj = JSONObject().apply {
                             put("index", index)
+                            put("uid", ch.uid)
                             put("name", ch.name)
                             put("url", ch.url)
                             put("format", ch.format)
                             put("volume", ch.volume)
                             put("header", ch.header)
+                            put("logo", ch.logo)
+                            put("category", ch.category)
                             put("isHidden", ch.isHidden)
                             put("isWebView", ch.isWebView)
                         }
@@ -284,11 +304,14 @@ object LocalWebServer {
                     channels.forEachIndexed { index, ch ->
                         val obj = JSONObject().apply {
                             put("index", index)
+                            put("uid", ch.uid)
                             put("name", ch.name)
                             put("url", ch.url)
                             put("format", ch.format)
                             put("volume", ch.volume)
                             put("header", ch.header)
+                            put("logo", ch.logo)
+                            put("category", ch.category)
                             put("isHidden", ch.isHidden)
                             put("isWebView", ch.isWebView)
                         }
@@ -296,7 +319,7 @@ object LocalWebServer {
                     }
                     val root = JSONObject().apply {
                         put("appName", "新聞直播 Fork620")
-                        put("version", "6.2.4")
+                        put("version", "6.2.5")
                         put("exportTimestamp", System.currentTimeMillis())
                         put("channelCount", channels.size)
                         put("channelList", array)
@@ -334,8 +357,12 @@ object LocalWebServer {
                             val format = item.optString("format", item.optString("customFormat", item.optString("ytdl-format", "bv*+ba/b")))
                             val volume = item.optDouble("volume", item.optDouble("customVolume", 1.0)).toFloat()
                             val header = item.optString("header", item.optString("customHeader", ""))
+                            val rawLogo = item.optString("logo", item.optString("customLogo", "")).trim()
+                            val logo = if (ChannelOrderManager.isSafeLogoSource(rawLogo)) rawLogo else ""
+                            val category = item.optString("category", item.optString("customCategory", item.optString("group", ""))).trim()
                             val isHidden = item.optBoolean("isHidden", false)
                             val isWebView = item.optBoolean("isWebView", false)
+                            val uid = item.optString("uid", "")
 
                             if (name.isNotEmpty() && url.isNotEmpty()) {
                                 val ch = Channel(
@@ -345,13 +372,17 @@ object LocalWebServer {
                                     defaultVolume = volume,
                                     defaultHeader = header,
                                     ydlOptions = HashMap(),
-                                    isWebView = isWebView
+                                    isWebView = isWebView,
+                                    isFromConfig = false,
+                                    uid = uid
                                 ).apply {
                                     this.name = name
                                     this.url = url
                                     this.format = format
                                     this.setVolume(volume.toString())
                                     this.header = header
+                                    this.logo = logo
+                                    this.category = category
                                     this.isHidden = isHidden
                                 }
                                 importedChannels.add(ch)
@@ -376,6 +407,30 @@ object LocalWebServer {
                     }
                 }
 
+                // 拖曳重排頻道順序 API
+                method == "POST" && path == "/api/channels/reorder" -> {
+                    val obj = JSONObject(body)
+                    val orderArray = obj.optJSONArray("order")
+                    if (orderArray == null) {
+                        sendError(socket, 400, "缺少 order 陣列")
+                        return
+                    }
+                    val orderList = ArrayList<Int>(orderArray.length())
+                    for (i in 0 until orderArray.length()) {
+                        orderList.add(orderArray.getInt(i))
+                    }
+                    val ok = webListener?.onReorderChannels(orderList) ?: false
+                    if (ok) {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("message", "頻道順序已更新並同步至電視！")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    } else {
+                        sendError(socket, 400, "無效的頻道排序索引")
+                    }
+                }
+
                 // YouTube 關鍵字搜尋 API
                 method == "GET" && path == "/api/youtube/search" -> {
                     val query = params["q"] ?: ""
@@ -396,6 +451,27 @@ object LocalWebServer {
                         array.put(obj)
                     }
                     sendResponse(socket, 200, "application/json; charset=utf-8", array.toString().toByteArray())
+                }
+
+                // 自動判讀 YouTube 網址之影片/頻道名稱 API
+                method == "GET" && path == "/api/youtube/resolve" -> {
+                    val targetUrl = (params["url"] ?: "").trim()
+                    if (!YouTubeSearcher.isYouTubeUrl(targetUrl)) {
+                        sendError(socket, 400, "請提供有效的 YouTube 網址")
+                        return
+                    }
+                    val meta = YouTubeSearcher.resolveUrlMetadata(targetUrl)
+                    if (meta != null && meta.suggestedName.isNotBlank()) {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("title", meta.title)
+                            put("author", meta.author)
+                            put("suggestedName", meta.suggestedName)
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    } else {
+                        sendError(socket, 404, "無法自動取得 YouTube 頻道名稱，請手動輸入")
+                    }
                 }
 
                 // 取得 YouTube 搜尋歷史 API
@@ -449,27 +525,98 @@ object LocalWebServer {
                     sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
                 }
 
-                // 快速新增單一頻道
+                // 快速新增單一頻道 (若為 YouTube 網址且名稱留空，自動判讀頻道/影片名稱)
                 method == "POST" && path == "/api/channel/add" -> {
                     val obj = JSONObject(body)
+                    var name = obj.optString("name", "").trim()
+                    val url = obj.optString("url", "").trim()
+                    val format = obj.optString("format", "")
+                    val volume = obj.optString("volume", "")
+                    val header = obj.optString("header", "")
+                    val isWebView = obj.optBoolean("isWebView", false)
+                    val logo = obj.optString("logo", "").trim()
+                    val category = obj.optString("category", "").trim()
+
+                    if (url.isEmpty()) {
+                        sendError(socket, 400, "串流網址不可為空")
+                        return
+                    }
+                    if (name.isEmpty()) {
+                        if (YouTubeSearcher.isYouTubeUrl(url)) {
+                            val meta = YouTubeSearcher.resolveUrlMetadata(url)
+                            name = meta?.suggestedName?.takeIf { it.isNotBlank() } ?: ""
+                            if (name.isEmpty()) {
+                                sendError(socket, 400, "無法自動判讀 YouTube 名稱，請手動填寫頻道名稱")
+                                return
+                            }
+                        } else {
+                            sendError(socket, 400, "非 YouTube 網址請填寫頻道名稱")
+                            return
+                        }
+                    }
+                    if (!ChannelOrderManager.isSafeLogoSource(logo)) {
+                        sendError(socket, 400, "不支援的 Logo 網址格式")
+                        return
+                    }
+
+                    webListener?.onChannelAdd(name, url, format, volume, header, isWebView, logo, category)
+                    val resp = JSONObject().apply {
+                        put("status", "ok")
+                        put("resolvedName", name)
+                        put("message", "頻道「$name」新增成功！")
+                    }
+                    sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                }
+
+                // 編輯更新單一頻道資訊 (名稱、網址、Logo、分類等)
+                method == "POST" && path == "/api/channel/update" -> {
+                    val obj = JSONObject(body)
+                    val index = obj.optInt("index", -1)
                     val name = obj.optString("name", "").trim()
                     val url = obj.optString("url", "").trim()
                     val format = obj.optString("format", "")
                     val volume = obj.optString("volume", "")
                     val header = obj.optString("header", "")
                     val isWebView = obj.optBoolean("isWebView", false)
+                    val logo = obj.optString("logo", "").trim()
+                    val category = obj.optString("category", "").trim()
 
-                    if (name.isEmpty() || url.isEmpty()) {
-                        sendError(socket, 400, "頻道名稱與網址不可為空")
+                    if (index < 0 || name.isEmpty() || url.isEmpty()) {
+                        sendError(socket, 400, "頻道編號、名稱與網址不可為空")
+                        return
+                    }
+                    if (!ChannelOrderManager.isSafeLogoSource(logo)) {
+                        sendError(socket, 400, "不支援的 Logo 網址格式")
                         return
                     }
 
-                    webListener?.onChannelAdd(name, url, format, volume, header, isWebView)
-                    val resp = JSONObject().apply {
-                        put("status", "ok")
-                        put("message", "頻道「$name」新增成功！")
+                    val ok = webListener?.onChannelUpdate(index, name, url, format, volume, header, isWebView, logo, category) ?: false
+                    if (ok) {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("message", "頻道「$name」已更新！")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    } else {
+                        sendError(socket, 400, "無效的頻道編號")
                     }
-                    sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                }
+
+                // 切換「自訂喜愛」分類標籤
+                method == "POST" && path == "/api/channel/toggle_favorite" -> {
+                    val obj = JSONObject(body)
+                    val index = obj.optInt("index", -1)
+                    val favState = if (index >= 0) webListener?.onToggleFavorite(index) else null
+                    if (favState != null) {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("isFavorite", favState)
+                            put("message", if (favState) "已加入「自訂喜愛」" else "已從「自訂喜愛」移除")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    } else {
+                        sendError(socket, 400, "無效的頻道編號")
+                    }
                 }
 
                 // 切換指定頻道播放
@@ -529,6 +676,21 @@ object LocalWebServer {
                     if (key == "aspect") {
                         webListener?.onToggleAspectRatio()
                         sendResponse(socket, 200, "application/json", """{"status":"ok","message":"畫面比例已切換"}""".toByteArray())
+                        return
+                    }
+                    if (key == "speed") {
+                        webListener?.onCyclePlaybackSpeed()
+                        sendResponse(socket, 200, "application/json", """{"status":"ok","message":"點播速度已切換"}""".toByteArray())
+                        return
+                    }
+                    if (key == "seek_back") {
+                        webListener?.onVodSeek(-VodPlaybackHelper.SEEK_STEP_MS)
+                        sendResponse(socket, 200, "application/json", """{"status":"ok","message":"倒退 15 秒"}""".toByteArray())
+                        return
+                    }
+                    if (key == "seek_fwd") {
+                        webListener?.onVodSeek(VodPlaybackHelper.SEEK_STEP_MS)
+                        sendResponse(socket, 200, "application/json", """{"status":"ok","message":"快進 15 秒"}""".toByteArray())
                         return
                     }
                     val keyCode = when (key) {
@@ -631,7 +793,10 @@ object LocalWebServer {
     }
 
     private fun sendError(socket: Socket, code: Int, message: String) {
-        val json = """{"status":"error","message":"$message"}"""
+        val json = JSONObject().apply {
+            put("status", "error")
+            put("message", message)
+        }.toString()
         sendResponse(socket, code, "application/json; charset=utf-8", json.toByteArray(StandardCharsets.UTF_8))
     }
 
@@ -683,16 +848,35 @@ object LocalWebServer {
   .btn-sm { width: auto; padding: 6px 12px; font-size: 0.85rem; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media(max-width: 600px) { .row { grid-template-columns: 1fr; } }
-  .channel-item { display: flex; align-items: center; justify-content: space-between; padding: 12px; border-bottom: 1px solid #1e293b; gap: 8px; }
+  .channel-item { display: flex; align-items: center; justify-content: space-between; padding: 12px; border-bottom: 1px solid #1e293b; gap: 10px; border-radius: 8px; transition: background 0.15s, border-color 0.15s; }
   .channel-item:last-child { border-bottom: none; }
-  .channel-title { font-weight: 600; font-size: 0.95rem; }
+  .channel-item.dragging { opacity: 0.45; background: #1e293b; }
+  .channel-item.drag-over { border-top: 2px solid #3b82f6; background: #0f172a; }
+  .drag-handle { cursor: grab; color: #94a3b8; font-size: 1.2rem; padding: 6px 8px; user-select: none; touch-action: none; border-radius: 6px; background: #0f172a; border: 1px solid #232f48; flex-shrink: 0; }
+  .drag-handle:active { cursor: grabbing; color: #60a5fa; border-color: #3b82f6; }
+  .ch-logo-box { width: 38px; height: 38px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.95rem; color: #fff; overflow: hidden; background: #1e3a8a; border: 1px solid #334155; }
+  .ch-logo-box img { width: 100%; height: 100%; object-fit: contain; background: #0b1120; }
+  .channel-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .channel-meta { min-width: 0; flex: 1; }
+  .channel-title { font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .channel-url { font-size: 0.75rem; color: var(--text-sub); word-break: break-all; }
-  .channel-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .channel-actions { display: flex; gap: 5px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .cat-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .cat-pill { background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 5px 12px; border-radius: 9999px; font-size: 0.82rem; cursor: pointer; user-select: none; }
+  .cat-pill.active { background: #2563eb; border-color: #60a5fa; color: #fff; font-weight: 600; }
+  .tag-chip { display: inline-block; background: #1e293b; border: 1px solid #334155; color: #93c5fd; font-size: 0.72rem; padding: 1px 7px; border-radius: 9999px; margin-right: 4px; margin-top: 2px; }
+  .pin-badge { background: #854d0e; color: #fef08a; font-size: 0.7rem; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+  .quick-chip { background: #1e293b; border: 1px solid #334155; color: #93c5fd; padding: 3px 9px; border-radius: 6px; font-size: 0.76rem; cursor: pointer; display: inline-block; }
+  .quick-chip:hover { border-color: #60a5fa; background: #1e3a8a; color: #fff; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+  .modal-backdrop.open { display: flex; }
+  .modal-card { background: var(--card-bg); border: 1px solid #334155; border-radius: 14px; padding: 20px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; }
   .remote-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 320px; margin: 0 auto; }
   .remote-btn { background: #1e293b; border: 1px solid #334155; color: #fff; padding: 16px; border-radius: 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; text-align: center; user-select: none; }
   .remote-btn:active { background: #3b82f6; transform: scale(0.96); }
-  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #10b981; color: #fff; padding: 10px 20px; border-radius: 30px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 999; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #10b981; color: #fff; padding: 10px 20px; border-radius: 30px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 1100; }
   .toast.show { opacity: 1; }
+  @media(max-width: 640px) { .channel-item { flex-direction: column; align-items: stretch; } .channel-actions { justify-content: flex-start; margin-top: 6px; } }
 </style>
 </head>
 <body>
@@ -767,12 +951,40 @@ object LocalWebServer {
       <h2>➕ 快速新增頻道至電視</h2>
       <div class="row">
         <div>
-          <label>頻道名稱 (必填)</label>
-          <input type="text" id="addName" placeholder="例如：公視新聞台直播">
+          <label>頻道名稱 (YouTube 網址留空可自動判讀)</label>
+          <div style="display:flex; gap:6px; align-items:flex-start;">
+            <input type="text" id="addName" placeholder="留空貼上 YouTube 網址將自動判讀名稱" style="margin-bottom:4px;">
+            <button type="button" class="btn btn-sm" style="background:#0284c7; white-space:nowrap; height:40px;" onclick="autoResolveYouTubeName(true)">✨ 抓名</button>
+          </div>
+          <div id="addNameHint" style="font-size:0.75rem; color:#93c5fd; margin-bottom:10px; min-height:16px;"></div>
         </div>
         <div>
           <label>串流網址 / YouTube / M3U8 (必填)</label>
-          <input type="url" id="addUrl" placeholder="https://...">
+          <input type="url" id="addUrl" placeholder="https://..." oninput="scheduleAutoResolveYouTubeName()" onblur="autoResolveYouTubeName(false)">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>頻道台標 Logo (選填，支援網址或內建圖示)</label>
+          <input type="text" id="addLogo" placeholder="https://.../logo.png 或 res:news" style="margin-bottom:6px;">
+          <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
+            <span class="quick-chip" onclick="document.getElementById('addLogo').value='res:news'">📰 新聞</span>
+            <span class="quick-chip" onclick="document.getElementById('addLogo').value='res:finance'">💹 財經</span>
+            <span class="quick-chip" onclick="document.getElementById('addLogo').value='res:general'">🎬 綜合</span>
+            <span class="quick-chip" onclick="document.getElementById('addLogo').value='res:livecam'">📷 LiveCam</span>
+            <span class="quick-chip" onclick="document.getElementById('addLogo').value='res:favorite'">⭐ 喜愛</span>
+          </div>
+        </div>
+        <div>
+          <label>頻道分類標籤 (選填，多分類以逗號分隔)</label>
+          <input type="text" id="addCategory" placeholder="例如：新聞台,自訂喜愛" style="margin-bottom:6px;">
+          <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
+            <span class="quick-chip" onclick="toggleCategoryInput('addCategory','新聞台')">新聞台</span>
+            <span class="quick-chip" onclick="toggleCategoryInput('addCategory','財經台')">財經台</span>
+            <span class="quick-chip" onclick="toggleCategoryInput('addCategory','綜合台')">綜合台</span>
+            <span class="quick-chip" onclick="toggleCategoryInput('addCategory','即時路況/景點 LiveCam')">LiveCam</span>
+            <span class="quick-chip" onclick="toggleCategoryInput('addCategory','自訂喜愛')">⭐ 自訂喜愛</span>
+          </div>
         </div>
       </div>
       <div class="row">
@@ -804,7 +1016,11 @@ object LocalWebServer {
     </div>
 
     <div class="card">
-      <h2>📋 電視目前頻道總表 (<span id="channelCount">0</span> 台)</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <h2 style="margin-bottom:0;">📋 電視目前頻道總表 (<span id="channelCount">0</span> 台)</h2>
+        <span style="font-size:0.78rem; color:#93c5fd;">💡 拖曳左側 ☰ 把手或點 ▲▼ 可重排順序（前 5 台 0~4 開機秒播）</span>
+      </div>
+      <div id="webCategoryTabs" class="cat-tabs"></div>
       <div id="channelListContainer">載入中...</div>
     </div>
   </div>
@@ -868,11 +1084,63 @@ object LocalWebServer {
         <div class="remote-btn" onclick="sendKey('menu')">≡ 選單</div>
       </div>
 
-      <div class="remote-grid">
+      <div class="remote-grid" style="margin-bottom:16px;">
         <div class="remote-btn" onclick="sendKey('ch_up')">🔼 上一台</div>
         <div class="remote-btn" style="background:#0284c7; color:#fff;" onclick="sendKey('aspect')">📐 畫面比例</div>
         <div class="remote-btn" onclick="sendKey('ch_down')">🔽 下一台</div>
       </div>
+
+      <div class="remote-grid">
+        <div class="remote-btn" onclick="sendKey('seek_back')">⏪ -15秒</div>
+        <div class="remote-btn" style="background:#b45309; color:#fff;" onclick="sendKey('speed')">⚡ 倍速切換</div>
+        <div class="remote-btn" onclick="sendKey('seek_fwd')">⏩ +15秒</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="editChannelModal" onclick="if(event.target===this) closeEditModal()">
+  <div class="modal-card">
+    <h2 style="margin-bottom:14px; color:#93c5fd;">✏️ 編輯頻道設定 (<span id="editChannelNumLabel">CH 0</span>)</h2>
+    <input type="hidden" id="editIndex">
+    <label>頻道名稱</label>
+    <input type="text" id="editName">
+    <label>串流網址</label>
+    <input type="url" id="editUrl">
+    <label>台標 Logo (URL 或 res:news 等本地圖示)</label>
+    <input type="text" id="editLogo" style="margin-bottom:6px;">
+    <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
+      <span class="quick-chip" onclick="document.getElementById('editLogo').value='res:news'">📰 新聞</span>
+      <span class="quick-chip" onclick="document.getElementById('editLogo').value='res:finance'">💹 財經</span>
+      <span class="quick-chip" onclick="document.getElementById('editLogo').value='res:general'">🎬 綜合</span>
+      <span class="quick-chip" onclick="document.getElementById('editLogo').value='res:livecam'">📷 LiveCam</span>
+      <span class="quick-chip" onclick="document.getElementById('editLogo').value='res:favorite'">⭐ 喜愛</span>
+      <span class="quick-chip" onclick="document.getElementById('editLogo').value=''">清除</span>
+    </div>
+    <label>頻道分類標籤 (多標籤以逗號分隔)</label>
+    <input type="text" id="editCategory" style="margin-bottom:6px;">
+    <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
+      <span class="quick-chip" onclick="toggleCategoryInput('editCategory','新聞台')">新聞台</span>
+      <span class="quick-chip" onclick="toggleCategoryInput('editCategory','財經台')">財經台</span>
+      <span class="quick-chip" onclick="toggleCategoryInput('editCategory','綜合台')">綜合台</span>
+      <span class="quick-chip" onclick="toggleCategoryInput('editCategory','即時路況/景點 LiveCam')">LiveCam</span>
+      <span class="quick-chip" onclick="toggleCategoryInput('editCategory','自訂喜愛')">⭐ 自訂喜愛</span>
+    </div>
+    <div class="row">
+      <div>
+        <label>yt-dlp 格式</label>
+        <input type="text" id="editFormat">
+      </div>
+      <div>
+        <label>音量係數</label>
+        <input type="number" step="0.1" id="editVolume">
+      </div>
+    </div>
+    <label>自訂 HTTP Headers</label>
+    <input type="text" id="editHeader">
+    <div style="display:flex; gap:10px; margin-top:6px;">
+      <button class="btn btn-accent" onclick="saveChannelEdit()">💾 儲存並同步電視</button>
+      <button class="btn" style="background:#475569;" onclick="closeEditModal()">取消</button>
     </div>
   </div>
 </div>
@@ -937,6 +1205,11 @@ object LocalWebServer {
     target.scrollIntoView({ behavior: 'smooth' });
   }
 
+  let allChannels = [];
+  let selectedCategory = '全部';
+  let dragSourceIndex = null;
+  let touchDragIndex = null;
+
   function loadYouTubeHistory() {
     fetch('/api/youtube/history')
       .then(r => r.json())
@@ -947,12 +1220,14 @@ object LocalWebServer {
           c.innerHTML = '<span style="color:#64748b; font-size:0.75rem;">尚無歷史</span>';
           return;
         }
-        let html = '';
+        c.innerHTML = '';
         list.slice(0, 10).forEach(kw => {
-          const safe = escapeHtml(kw);
-          html += '<span style="background:#1e293b; border:1px solid #334155; color:#93c5fd; padding:3px 10px; border-radius:12px; font-size:0.8rem; cursor:pointer;" onclick="searchYouTubeTag(\'' + safe + '\')">' + safe + '</span>';
+          const span = document.createElement('span');
+          span.style.cssText = 'background:#1e293b; border:1px solid #334155; color:#93c5fd; padding:3px 10px; border-radius:12px; font-size:0.8rem; cursor:pointer;';
+          span.textContent = kw;
+          span.onclick = () => searchYouTubeTag(kw);
+          c.appendChild(span);
         });
-        c.innerHTML = html;
       })
       .catch(e => console.error('Load history error', e));
   }
@@ -986,39 +1261,294 @@ object LocalWebServer {
     fetch('/api/remote?key=' + key).catch(e => console.error(e));
   }
 
+  function parseCategoryTags(catStr) {
+    if (!catStr) return [];
+    return catStr.split(/[,、;]/).map(s => s.trim()).filter(Boolean);
+  }
+
+  function toggleCategoryInput(inputId, tag) {
+    const el = document.getElementById(inputId);
+    const tags = parseCategoryTags(el.value);
+    const idx = tags.findIndex(t => t.toLowerCase() === tag.toLowerCase());
+    if (idx >= 0) tags.splice(idx, 1);
+    else tags.push(tag);
+    el.value = tags.join(',');
+  }
+
+  function isSafeHttpUrl(url) {
+    if (!url) return false;
+    const lower = url.trim().toLowerCase();
+    return lower.startsWith('http://') || lower.startsWith('https://');
+  }
+
+  function buildLogoHtml(ch) {
+    const logo = (ch.logo || '').trim();
+    const firstChar = escapeHtml(((ch.name || 'TV').trim()[0] || 'T').toUpperCase());
+    const presetIcons = {
+      'res:news': '📰', 'local:news': '📰',
+      'res:finance': '💹', 'local:finance': '💹',
+      'res:general': '🎬', 'local:general': '🎬',
+      'res:livecam': '📷', 'local:livecam': '📷',
+      'res:favorite': '⭐', 'local:favorite': '⭐',
+      'res:default': '📺', 'local:default': '📺'
+    };
+    if (isSafeHttpUrl(logo)) {
+      return '<div class="ch-logo-box"><img src="' + escapeHtml(logo) + '" alt="" onerror="this.parentNode.innerText=\'' + firstChar + '\'"></div>';
+    }
+    const lower = logo.toLowerCase();
+    if (presetIcons[lower]) {
+      return '<div class="ch-logo-box" style="background:#1e293b; font-size:1.15rem;">' + presetIcons[lower] + '</div>';
+    }
+    return '<div class="ch-logo-box">' + firstChar + '</div>';
+  }
+
+  function renderCategoryTabs() {
+    const tabsEl = document.getElementById('webCategoryTabs');
+    if (!tabsEl) return;
+    const presets = ['全部', '新聞台', '財經台', '綜合台', '即時路況/景點 LiveCam', '自訂喜愛'];
+    const allTags = [...presets];
+    allChannels.forEach(ch => {
+      parseCategoryTags(ch.category).forEach(tag => {
+        if (!allTags.some(t => t.toLowerCase() === tag.toLowerCase())) {
+          allTags.push(tag);
+        }
+      });
+    });
+
+    let html = '';
+    allTags.forEach((cat, idx) => {
+      const count = cat === '全部'
+        ? allChannels.length
+        : allChannels.filter(ch => parseCategoryTags(ch.category).some(t => t.toLowerCase() === cat.toLowerCase())).length;
+      const activeCls = (cat === selectedCategory) ? ' active' : '';
+      html += '<span class="cat-pill' + activeCls + '" data-cat-idx="' + idx + '" onclick="selectCategoryByName(this.getAttribute(\'data-cat\'))" data-cat="' + escapeHtml(cat) + '">' + escapeHtml(cat) + ' (' + count + ')</span>';
+    });
+    tabsEl.innerHTML = html;
+  }
+
+  function selectCategoryByName(cat) {
+    selectedCategory = cat || '全部';
+    renderCategoryTabs();
+    renderChannelList();
+  }
+
   function loadChannels() {
     fetch('/api/channels')
       .then(r => r.json())
       .then(channels => {
-        document.getElementById('channelCount').innerText = channels.length;
-        const c = document.getElementById('channelListContainer');
-        if (channels.length === 0) {
-          c.innerHTML = '<div style="color:var(--text-sub); text-align:center; padding:20px;">尚無頻道資料</div>';
-          return;
-        }
-        let html = '';
-        channels.forEach(ch => {
-          const safeName = escapeHtml(ch.name);
-          const safeUrl = escapeHtml(ch.url);
-          const hiddenTag = ch.isHidden ? '<span style="color:#ef4444; font-size:0.75rem;">(隱藏中)</span>' : '';
-          html += `
-            <div class="channel-item">
-              <div>
-                <div class="channel-title">${'$'}{ch.index}. ${'$'}{safeName} ${'$'}{hiddenTag}</div>
-                <div class="channel-url">${'$'}{safeUrl}</div>
-              </div>
-              <div class="channel-actions">
-                <button class="btn btn-sm btn-accent" onclick="playChannel(${'$'}{ch.index})">▶ 播放</button>
-                <button class="btn btn-sm" style="background:#334155;" onclick="toggleHidden(${'$'}{ch.index})">${'$'}{ch.isHidden ? '👁 顯示' : '🚫 隱藏'}</button>
-              </div>
-            </div>
-          `;
-        });
-        c.innerHTML = html;
+        allChannels = channels || [];
+        document.getElementById('channelCount').innerText = allChannels.length;
+        renderCategoryTabs();
+        renderChannelList();
       })
       .catch(e => {
         document.getElementById('channelListContainer').innerText = '載入頻道失敗: ' + e;
       });
+  }
+
+  function renderChannelList() {
+    const c = document.getElementById('channelListContainer');
+    const visible = allChannels.filter(ch => {
+      if (selectedCategory === '全部') return true;
+      return parseCategoryTags(ch.category).some(t => t.toLowerCase() === selectedCategory.toLowerCase());
+    });
+
+    if (visible.length === 0) {
+      c.innerHTML = '<div style="color:var(--text-sub); text-align:center; padding:20px;">此分類尚無頻道資料</div>';
+      return;
+    }
+
+    let html = '';
+    visible.forEach(ch => {
+      const safeName = escapeHtml(ch.name);
+      const safeUrl = escapeHtml(ch.url);
+      const hiddenTag = ch.isHidden ? '<span style="color:#ef4444; font-size:0.75rem;">(隱藏中)</span>' : '';
+      const pinTag = ch.index < 5 ? '<span class="pin-badge">⭐ 前5快播</span>' : '';
+      const tags = parseCategoryTags(ch.category);
+      const isFav = tags.some(t => t === '自訂喜愛');
+      const tagsHtml = tags.map(t => '<span class="tag-chip">' + escapeHtml(t) + '</span>').join('');
+      const logoHtml = buildLogoHtml(ch);
+
+      html +=
+        '<div class="channel-item" draggable="true" data-index="' + ch.index + '">' +
+          '<div class="channel-main">' +
+            '<span class="drag-handle" title="按住拖曳調整順序">☰</span>' +
+            logoHtml +
+            '<div class="channel-meta">' +
+              '<div class="channel-title">' + ch.index + '. ' + safeName + ' ' + pinTag + ' ' + hiddenTag + '</div>' +
+              (tagsHtml ? '<div>' + tagsHtml + '</div>' : '') +
+              '<div class="channel-url">' + safeUrl + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="channel-actions">' +
+            '<button class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" title="上移" onclick="moveChannel(' + ch.index + ', -1)">▲</button>' +
+            '<button class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" title="下移" onclick="moveChannel(' + ch.index + ', 1)">▼</button>' +
+            '<button class="btn btn-sm" style="background:' + (isFav ? '#b45309' : '#334155') + ';" title="喜愛標籤" onclick="toggleFavorite(' + ch.index + ')">' + (isFav ? '⭐' : '☆') + '</button>' +
+            '<button class="btn btn-sm" style="background:#0284c7;" onclick="openEditModal(' + ch.index + ')">✏️ 編輯</button>' +
+            '<button class="btn btn-sm btn-accent" onclick="playChannel(' + ch.index + ')">▶ 播放</button>' +
+            '<button class="btn btn-sm" style="background:#334155;" onclick="toggleHidden(' + ch.index + ')">' + (ch.isHidden ? '👁 顯示' : '🚫 隱藏') + '</button>' +
+          '</div>' +
+        '</div>';
+    });
+    c.innerHTML = html;
+    attachDragHandlers();
+  }
+
+  function attachDragHandlers() {
+    const items = document.querySelectorAll('#channelListContainer .channel-item');
+    items.forEach(item => {
+      item.addEventListener('dragstart', e => {
+        dragSourceIndex = parseInt(item.getAttribute('data-index'), 10);
+        item.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(dragSourceIndex));
+        }
+      });
+      item.addEventListener('dragover', e => {
+        e.preventDefault();
+        item.classList.add('drag-over');
+      });
+      item.addEventListener('dragleave', () => {
+        item.classList.remove('drag-over');
+      });
+      item.addEventListener('drop', e => {
+        e.preventDefault();
+        item.classList.remove('drag-over');
+        const targetIndex = parseInt(item.getAttribute('data-index'), 10);
+        if (dragSourceIndex !== null && dragSourceIndex !== targetIndex) {
+          reorderChannels(dragSourceIndex, targetIndex);
+        }
+        dragSourceIndex = null;
+      });
+      item.addEventListener('dragend', () => {
+        item.classList.remove('dragging');
+        document.querySelectorAll('.channel-item.drag-over').forEach(el => el.classList.remove('drag-over'));
+      });
+
+      const handle = item.querySelector('.drag-handle');
+      if (handle) {
+        handle.addEventListener('touchstart', () => {
+          touchDragIndex = parseInt(item.getAttribute('data-index'), 10);
+          item.classList.add('dragging');
+        }, { passive: true });
+        handle.addEventListener('touchmove', e => {
+          if (touchDragIndex === null) return;
+          e.preventDefault();
+          const touch = e.touches[0];
+          const overEl = document.elementFromPoint(touch.clientX, touch.clientY);
+          const overItem = overEl ? overEl.closest('.channel-item') : null;
+          document.querySelectorAll('.channel-item.drag-over').forEach(el => el.classList.remove('drag-over'));
+          if (overItem && overItem !== item) {
+            overItem.classList.add('drag-over');
+          }
+        }, { passive: false });
+        handle.addEventListener('touchend', e => {
+          item.classList.remove('dragging');
+          const overItem = document.querySelector('#channelListContainer .channel-item.drag-over');
+          document.querySelectorAll('.channel-item.drag-over').forEach(el => el.classList.remove('drag-over'));
+          if (overItem && touchDragIndex !== null) {
+            const targetIndex = parseInt(overItem.getAttribute('data-index'), 10);
+            if (targetIndex !== touchDragIndex) {
+              reorderChannels(touchDragIndex, targetIndex);
+            }
+          }
+          touchDragIndex = null;
+        });
+      }
+    });
+  }
+
+  function moveChannel(fromIndex, delta) {
+    const toIndex = fromIndex + delta;
+    if (toIndex < 0 || toIndex >= allChannels.length) return;
+    reorderChannels(fromIndex, toIndex);
+  }
+
+  function reorderChannels(fromIndex, toIndex) {
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= allChannels.length || toIndex >= allChannels.length) return;
+    const order = allChannels.map(ch => ch.index);
+    const [moved] = order.splice(fromIndex, 1);
+    order.splice(toIndex, 0, moved);
+
+    fetch('/api/channels/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ order: order })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        showToast(data.message || '順序已更新！');
+        loadChannels();
+      } else {
+        showToast('排序失敗: ' + (data.message || '未知錯誤'));
+      }
+    })
+    .catch(e => showToast('排序失敗: ' + e));
+  }
+
+  function toggleFavorite(index) {
+    fetch('/api/channel/toggle_favorite', {
+      method: 'POST',
+      body: JSON.stringify({ index: index })
+    })
+    .then(r => r.json())
+    .then(data => {
+      showToast(data.message || '已更新喜愛標籤');
+      loadChannels();
+    })
+    .catch(e => showToast('操作失敗: ' + e));
+  }
+
+  function openEditModal(index) {
+    const ch = allChannels.find(item => item.index === index);
+    if (!ch) return;
+    document.getElementById('editIndex').value = ch.index;
+    document.getElementById('editChannelNumLabel').innerText = 'CH ' + ch.index;
+    document.getElementById('editName').value = ch.name || '';
+    document.getElementById('editUrl').value = ch.url || '';
+    document.getElementById('editLogo').value = ch.logo || '';
+    document.getElementById('editCategory').value = ch.category || '';
+    document.getElementById('editFormat').value = ch.format || '';
+    document.getElementById('editVolume').value = ch.volume !== undefined ? ch.volume : '';
+    document.getElementById('editHeader').value = ch.header || '';
+    document.getElementById('editChannelModal').classList.add('open');
+  }
+
+  function closeEditModal() {
+    document.getElementById('editChannelModal').classList.remove('open');
+  }
+
+  function saveChannelEdit() {
+    const index = parseInt(document.getElementById('editIndex').value, 10);
+    const name = document.getElementById('editName').value.trim();
+    const url = document.getElementById('editUrl').value.trim();
+    const logo = document.getElementById('editLogo').value.trim();
+    const category = document.getElementById('editCategory').value.trim();
+    const format = document.getElementById('editFormat').value.trim();
+    const volume = document.getElementById('editVolume').value.trim();
+    const header = document.getElementById('editHeader').value.trim();
+
+    if (!name || !url) {
+      alert('頻道名稱與串流網址不可為空');
+      return;
+    }
+
+    fetch('/api/channel/update', {
+      method: 'POST',
+      body: JSON.stringify({ index, name, url, logo, category, format, volume, header })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        showToast(data.message || '更新成功！');
+        closeEditModal();
+        loadChannels();
+      } else {
+        alert('更新失敗: ' + (data.message || '未知錯誤'));
+      }
+    })
+    .catch(e => showToast('更新失敗: ' + e));
   }
 
   function escapeHtml(str) {
@@ -1049,29 +1579,90 @@ object LocalWebServer {
     .catch(e => showToast('切換失敗: ' + e));
   }
 
+  let resolveTimer = null;
+
+  function isYouTubeUrlJs(url) {
+    if (!url) return false;
+    try {
+      const u = new URL(url.trim());
+      const h = u.hostname.toLowerCase();
+      return h === 'youtu.be' || h === 'youtube.com' || h.endsWith('.youtube.com') || h === 'youtube-nocookie.com';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function scheduleAutoResolveYouTubeName() {
+    clearTimeout(resolveTimer);
+    resolveTimer = setTimeout(() => autoResolveYouTubeName(false), 550);
+  }
+
+  function autoResolveYouTubeName(force) {
+    const nameEl = document.getElementById('addName');
+    const urlEl = document.getElementById('addUrl');
+    const hintEl = document.getElementById('addNameHint');
+    const url = urlEl.value.trim();
+    if (!isYouTubeUrlJs(url)) return;
+    if (!force && nameEl.value.trim() !== '') return;
+
+    if (hintEl) hintEl.innerText = '🔍 正在自動判讀 YouTube 名稱...';
+    fetch('/api/youtube/resolve?url=' + encodeURIComponent(url))
+      .then(r => r.json())
+      .then(data => {
+        if (data.status === 'ok' && data.suggestedName) {
+          if (force || nameEl.value.trim() === '') {
+            nameEl.value = data.suggestedName;
+          }
+          if (hintEl) hintEl.innerText = '✅ 已自動判讀名稱：' + data.suggestedName;
+        } else {
+          if (hintEl) hintEl.innerText = force ? ('⚠️ ' + (data.message || '無法取得名稱')) : '';
+        }
+      })
+      .catch(() => {
+        if (hintEl) hintEl.innerText = '';
+      });
+  }
+
   function addNewChannel() {
     const name = document.getElementById('addName').value.trim();
     const url = document.getElementById('addUrl').value.trim();
+    const logo = document.getElementById('addLogo').value.trim();
+    const category = document.getElementById('addCategory').value.trim();
     const format = document.getElementById('addFormat').value.trim();
     const volume = document.getElementById('addVolume').value.trim();
     const header = document.getElementById('addHeader').value.trim();
     const isWebView = document.getElementById('addIsWebView').checked;
 
-    if (!name || !url) {
-      alert('請填寫頻道名稱與串流網址');
+    if (!url) {
+      alert('請填寫串流網址');
       return;
+    }
+    if (!name && !isYouTubeUrlJs(url)) {
+      alert('非 YouTube 網址請填寫頻道名稱');
+      return;
+    }
+    if (!name && isYouTubeUrlJs(url)) {
+      showToast('正在自動判讀 YouTube 頻道名稱並新增...');
     }
 
     fetch('/api/channel/add', {
       method: 'POST',
-      body: JSON.stringify({ name, url, format, volume, header, isWebView })
+      body: JSON.stringify({ name, url, logo, category, format, volume, header, isWebView })
     })
     .then(r => r.json())
     .then(data => {
-      showToast(data.message || '頻道新增成功！');
-      document.getElementById('addName').value = '';
-      document.getElementById('addUrl').value = '';
-      loadChannels();
+      if (data.status === 'ok') {
+        showToast(data.message || '頻道新增成功！');
+        document.getElementById('addName').value = '';
+        document.getElementById('addUrl').value = '';
+        document.getElementById('addLogo').value = '';
+        document.getElementById('addCategory').value = '';
+        const hintEl = document.getElementById('addNameHint');
+        if (hintEl) hintEl.innerText = '';
+        loadChannels();
+      } else {
+        showToast('新增失敗: ' + (data.message || '未知錯誤'));
+      }
     })
     .catch(e => showToast('新增失敗: ' + e));
   }

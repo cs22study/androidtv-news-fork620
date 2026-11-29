@@ -12,6 +12,14 @@
         app:layout="@layout/preference_layout"
         app:key="name"
         app:title="頻道名稱"/>
+    <Preference
+        app:layout="@layout/preference_layout"
+        app:key="logo"
+        app:title="台標圖示 (Logo URL / 本地圖示)"/>
+    <Preference
+        app:layout="@layout/preference_layout"
+        app:key="category"
+        app:title="頻道分類標籤"/>
     <SwitchPreferenceCompat
         app:layout="@layout/preference_layout"
         app:key="isHidden"

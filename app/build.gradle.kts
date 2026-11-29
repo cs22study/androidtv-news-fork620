@@ -14,8 +14,8 @@ android {
         // Need to set this to 29 so file access works on Android TV 11 and above
         //noinspection ExpiredTargetSdkVersion
         targetSdk = 29
-        versionCode = 60240
-        versionName = "6.2.4"
+        versionCode = 60250
+        versionName = "6.2.5"
 
         ndk {
             abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))
@@ -120,4 +120,5 @@ dependencies {
     implementation("ch.acra:acra-core:5.14.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    testImplementation("junit:junit:4.13.2")
 }

@@ -19,14 +19,19 @@ data class ChannelData(
     val list: String = "",
     val isWebView: Boolean = false,
     val scriptOnFinish: String = "",
+    val logo: String = "",
+    val category: String = "",
 )
 
 @Serializable
 data class CustomChannel(
-    val customUrl: String,
-    val customName: String,
-    val customFormat: String,
-    val customVolume: String,
+    val customUrl: String = "",
+    val customName: String = "",
+    val customFormat: String = "",
+    val customVolume: String = "",
     val customHeader: String = "",
-    val isHidden: Boolean,
+    val isHidden: Boolean = false,
+    val customLogo: String = "",
+    val customCategory: String = "",
+    val uid: String = "",
 )

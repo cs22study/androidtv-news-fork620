@@ -19,7 +19,11 @@ class Channel(
     val defaultHeader: String,
     val ydlOptions: Map<String, String>,
     val isWebView: Boolean,
-    val scriptOnFinish: String = ""
+    val scriptOnFinish: String = "",
+    val defaultLogo: String = "",
+    val defaultCategory: String = "",
+    val isFromConfig: Boolean = true,
+    var uid: String = ""
 ) {
     @Volatile
     var video: String = ""
@@ -33,6 +37,10 @@ class Channel(
     var customVolume: String = ""
     @Volatile
     var customHeader: String = ""
+    @Volatile
+    var customLogo: String = ""
+    @Volatile
+    var customCategory: String = ""
     @Volatile
     var isHidden: Boolean = false
     @Volatile
@@ -107,6 +115,44 @@ class Channel(
                     }
             }.build()
         }
+
+    var logo: String
+        get() {
+            return customLogo.ifEmpty { defaultLogo }
+        }
+        set(logo) {
+            customLogo = logo
+        }
+
+    var category: String
+        get() {
+            return customCategory.ifEmpty { defaultCategory }
+        }
+        set(category) {
+            customCategory = category
+        }
+
+    fun getCategoryTags(): List<String> {
+        return ChannelOrderManager.parseCategoryTags(category)
+    }
+
+    fun matchesCategory(targetCategory: String): Boolean {
+        return ChannelOrderManager.matchesCategory(category, targetCategory)
+    }
+
+    fun hasFavoriteTag(): Boolean {
+        return matchesCategory(ChannelOrderManager.CATEGORY_FAVORITE)
+    }
+
+    fun toggleFavoriteTag(): Boolean {
+        val tags = getCategoryTags().toMutableList()
+        val existed = tags.removeAll { it.equals(ChannelOrderManager.CATEGORY_FAVORITE, ignoreCase = true) }
+        if (!existed) {
+            tags.add(ChannelOrderManager.CATEGORY_FAVORITE)
+        }
+        customCategory = tags.joinToString(",")
+        return !existed
+    }
 
     fun setVolume(volume: String) {
         customVolume = volume

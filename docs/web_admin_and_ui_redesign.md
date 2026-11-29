@@ -47,15 +47,21 @@
 | :--- | :--- | :--- |
 | `GET` | `/` 或 `/index.html` | 回傳 TVBox 遠端管理後台完整 HTML 頁面 |
 | `GET` | `/api/status` | 查詢系統狀態 (IP, Port, App 版本, 頻道總數) |
-| `GET` | `/api/channels` | 取得目前電視上載入的完整頻道清單與狀態 |
-| `POST` | `/api/channel/add` | 快速新增自訂頻道並即時切換至該台 |
+| `GET` | `/api/channels` | 取得目前電視上載入的完整頻道清單與狀態（含 `logo`, `category`, `uid`） |
+| `GET` | `/api/channels/export` | 匯出完整頻道備份 JSON（含 `logo`, `category`, `uid`） |
+| `POST` | `/api/channels/import` | 匯入頻道備份 JSON 並即時同步至電視 |
+| `POST` | `/api/channels/reorder` | 拖曳重排頻道順序並持久化至 `channelOrder` |
+| `POST` | `/api/channel/add` | 快速新增自訂頻道（支援 `logo` 與 `category`）並即時切換至該台 |
+| `POST` | `/api/channel/update` | 編輯更新頻道名稱、網址、台標 Logo、分類標籤與串流參數 |
+| `POST` | `/api/channel/toggle_favorite` | 一鍵切換頻道的「自訂喜愛」分類標籤 |
 | `POST` | `/api/channel/play` | 依 `index` 指令切換電視播放頻道 |
 | `POST` | `/api/channel/toggle_hidden` | 切換頻道軟隱藏/顯示狀態 |
 | `GET` | `/api/config` | 讀取目前的 `config.txt` 原始 JSON |
 | `POST` | `/api/config` | 寫入新 `config.txt`，驗證格式並自動備份，通知電視熱重載 |
 | `GET` | `/api/cookies` | 讀取目前的 `cookies.txt` |
 | `POST` | `/api/cookies` | 寫入新的 `cookies.txt` 並即時更新 CookieJar |
-| `GET` | `/api/remote?key={key}` | 發送遙控器按鍵指令 (`up`, `down`, `left`, `right`, `ok`, `back`, `menu`, `vol_up`, `vol_down`, `ch_up`, `ch_down`) |
+| `GET` | `/api/youtube/resolve?url={url}` | 自動判讀 YouTube 網址之影片/頻道名稱（Web 新增留空名稱時自動填入） |
+| `GET` | `/api/remote?key={key}` | 發送遙控器按鍵指令（新增 `speed` 點播倍速切換、`seek_back` / `seek_fwd` 15 秒快進倒退） |
 
 ---
 

@@ -1,27 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <gradient
-                android:startColor="#1E3A8A"
-                android:endColor="#2563EB"
-                android:angle="0" />
-            <corners android:radius="8dp" />
-            <stroke
-                android:width="2dp"
-                android:color="#60A5FA" />
-        </shape>
-    </item>
+    <item android:state_selected="true" android:drawable="@drawable/channel_item_selected" />
+    <item android:state_activated="true" android:drawable="@drawable/channel_item_selected" />
+    <item android:state_focused="true" android:drawable="@drawable/channel_item_selected" />
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="#1D4ED8" />
-            <corners android:radius="8dp" />
+            <corners android:radius="10dp" />
+            <stroke
+                android:width="2dp"
+                android:color="#93C5FD" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#161B24" />
-            <corners android:radius="6dp" />
+            <corners android:radius="8dp" />
             <stroke
                 android:width="1dp"
                 android:color="#242B38" />

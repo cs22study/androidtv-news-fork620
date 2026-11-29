@@ -5,6 +5,8 @@ import com.chaquo.python.Python
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.net.URI
 import java.net.URLEncoder
 
 data class YouTubeSearchResult(
@@ -14,6 +16,12 @@ data class YouTubeSearchResult(
     val isLive: Boolean
 )
 
+data class YouTubeUrlMetadata(
+    val title: String,
+    val author: String,
+    val suggestedName: String
+)
+
 /**
  * YouTube 關鍵字搜尋引擎 (免 API 金鑰、零費用)
  * 策略一：透過官方 Web 檢索端點即時解析 ytInitialData，速度在 1 秒以內完成。
@@ -21,6 +29,105 @@ data class YouTubeSearchResult(
  */
 object YouTubeSearcher {
     private const val TAG = "YouTubeSearcher"
+
+    fun isYouTubeUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return false
+        return try {
+            val uri = URI(trimmed)
+            val scheme = uri.scheme?.lowercase() ?: return false
+            if (scheme != "http" && scheme != "https") return false
+            val host = uri.host?.lowercase() ?: return false
+            host == "youtu.be" ||
+                host == "youtube.com" ||
+                host.endsWith(".youtube.com") ||
+                host == "youtube-nocookie.com" ||
+                host.endsWith(".youtube-nocookie.com")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Auto-resolve video/channel title and author from a YouTube URL without API keys.
+     */
+    fun resolveUrlMetadata(rawUrl: String): YouTubeUrlMetadata? {
+        val trimmed = rawUrl.trim()
+        if (!isYouTubeUrl(trimmed)) return null
+
+        // 策略一：YouTube 官方 oEmbed JSON (最快，免 API Key)
+        try {
+            val encoded = URLEncoder.encode(trimmed, "UTF-8")
+            val req = Request.Builder()
+                .url("https://www.youtube.com/oembed?url=$encoded&format=json")
+                .header("User-Agent", "Mozilla/5.0")
+                .build()
+            MyApplication.okHttpClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val obj = JSONObject(resp.body.string())
+                    val title = obj.optString("title", "").trim()
+                    val author = obj.optString("author_name", "").trim()
+                    val suggested = title.ifEmpty { author }
+                    if (suggested.isNotEmpty()) {
+                        return YouTubeUrlMetadata(title = title, author = author, suggestedName = suggested)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "oEmbed resolve failed: ${e.message}")
+        }
+
+        // 策略二：直接抓取網頁 og:title / <title> (適用 @頻道頁、/live 等 oEmbed 不支援的路徑)
+        try {
+            val req = Request.Builder()
+                .url(trimmed)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                .header("Accept-Language", "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7")
+                .build()
+            MyApplication.okHttpClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val doc = Jsoup.parse(resp.body.string())
+                    val ogTitle = doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim().orEmpty()
+                    val rawTitle = ogTitle.ifEmpty {
+                        doc.title().removeSuffix(" - YouTube").trim()
+                    }
+                    val author = doc.selectFirst("link[itemprop=name]")?.attr("content")?.trim().orEmpty()
+                    val cleanTitle = rawTitle.removeSuffix(" - YouTube").trim()
+                    val suggested = cleanTitle.ifEmpty { author }
+                    if (suggested.isNotEmpty() && !suggested.equals("YouTube", ignoreCase = true)) {
+                        return YouTubeUrlMetadata(title = cleanTitle, author = author, suggestedName = suggested)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "HTML meta resolve failed: ${e.message}")
+        }
+
+        // 策略三：使用本地 Chaquopy yt-dlp flat extraction
+        try {
+            val py = Python.getInstance()
+            val ytdlpModule = py.getModule("yt_dlp")
+            val opts = py.builtins.callAttr("dict")
+            opts.callAttr("__setitem__", "extract_flat", true)
+            opts.callAttr("__setitem__", "skip_download", true)
+            opts.callAttr("__setitem__", "quiet", true)
+            opts.callAttr("__setitem__", "no_warnings", true)
+
+            val ydl = ytdlpModule.callAttr("YoutubeDL", opts)
+            val info = ydl.callAttr("extract_info", trimmed, false)
+            val title = info.callAttr("get", "title")?.toString()?.trim().orEmpty()
+            val uploader = info.callAttr("get", "channel")?.toString()?.trim()
+                ?: info.callAttr("get", "uploader")?.toString()?.trim().orEmpty()
+            val suggested = title.ifEmpty { uploader }
+            if (suggested.isNotEmpty()) {
+                return YouTubeUrlMetadata(title = title, author = uploader, suggestedName = suggested)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "yt-dlp resolve metadata failed: ${e.message}")
+        }
+
+        return null
+    }
 
     fun search(query: String, maxResults: Int = 8): List<YouTubeSearchResult> {
         val trimmed = query.trim()

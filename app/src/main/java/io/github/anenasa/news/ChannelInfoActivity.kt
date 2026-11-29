@@ -33,16 +33,19 @@ class ChannelInfoActivity : AppCompatActivity() {
     var defaultFormat: String = ""
     var defaultVolume: Float = 1f
     var defaultHeader: String = ""
+    var defaultLogo: String = ""
+    var defaultCategory: String = ""
     var customUrl: String = ""
     var customName: String = ""
     var customFormat: String = ""
     var customVolume: String = ""
     var customHeader: String = ""
+    var customLogo: String = ""
+    var customCategory: String = ""
     var channelIsHidden: Boolean = false
     var channelWidth: Int = 0
     var channelHeight: Int = 0
     var removeCache: Boolean = false
-
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,11 +63,15 @@ class ChannelInfoActivity : AppCompatActivity() {
         defaultFormat = intentExtras.getString("defaultFormat").orEmpty()
         defaultVolume = intentExtras.getFloat("defaultVolume")
         defaultHeader = intentExtras.getString("defaultHeader").orEmpty()
+        defaultLogo = intentExtras.getString("defaultLogo").orEmpty()
+        defaultCategory = intentExtras.getString("defaultCategory").orEmpty()
         customUrl = intentExtras.getString("customUrl").orEmpty()
         customName = intentExtras.getString("customName").orEmpty()
         customFormat = intentExtras.getString("customFormat").orEmpty()
         customVolume = intentExtras.getString("customVolume").orEmpty()
         customHeader = intentExtras.getString("customHeader").orEmpty()
+        customLogo = intentExtras.getString("customLogo").orEmpty()
+        customCategory = intentExtras.getString("customCategory").orEmpty()
         channelIsHidden = intentExtras.getBoolean("isHidden")
         channelWidth = intentExtras.getInt("width")
         channelHeight = intentExtras.getInt("height")
@@ -112,6 +119,8 @@ class ChannelInfoActivity : AppCompatActivity() {
             putExtra("customFormat", customFormat)
             putExtra("customVolume", customVolume)
             putExtra("customHeader", customHeader)
+            putExtra("customLogo", customLogo)
+            putExtra("customCategory", customCategory)
             putExtra("remove_cache", removeCache)
         }
         setResult(RESULT_OK, intent)
@@ -146,6 +155,24 @@ class ChannelInfoActivity : AppCompatActivity() {
                     } else {
                         preference?.setSummary(newValue.toString())
                     }
+                    true
+                }
+            }
+
+            findPreference<Preference?>("logo")?.apply {
+                val effectiveLogo = myActivity.customLogo.ifEmpty { myActivity.defaultLogo }
+                summary = effectiveLogo.ifEmpty { "尚未設定 (自動生成頻道圖示)" }
+                setOnPreferenceClickListener {
+                    showLogoPickerDialog(this)
+                    true
+                }
+            }
+
+            findPreference<Preference?>("category")?.apply {
+                val effectiveCategory = myActivity.customCategory.ifEmpty { myActivity.defaultCategory }
+                summary = effectiveCategory.ifEmpty { "未分類 (點擊選擇新聞/財經/綜合/LiveCam/喜愛)" }
+                setOnPreferenceClickListener {
+                    showCategoryPickerDialog(this)
                     true
                 }
             }
@@ -271,6 +298,125 @@ class ChannelInfoActivity : AppCompatActivity() {
                     true
                 }
             }
+        }
+
+        private fun showLogoPickerDialog(pref: Preference) {
+            val ctx = requireContext()
+            val rootLayout = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(32, 24, 32, 12)
+            }
+            val editText = EditText(ctx).apply {
+                hint = "輸入 https:// 台標網址 或 res:news 等本地圖標"
+                setSingleLine()
+                setText(myActivity.customLogo.ifEmpty { myActivity.defaultLogo })
+            }
+            rootLayout.addView(editText)
+
+            val label = TextView(ctx).apply {
+                text = "🎨 內建本機圖庫快速套用："
+                textSize = 13f
+                setTextColor(Color.parseColor("#A0AEC0"))
+                setPadding(0, 18, 0, 8)
+            }
+            rootLayout.addView(label)
+
+            val hsv = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false }
+            val chipRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            ChannelOrderManager.PRESET_LOGO_KEYS.forEach { (key, title) ->
+                val btn = Button(ctx).apply {
+                    text = title
+                    textSize = 12f
+                    isAllCaps = false
+                    setPadding(18, 6, 18, 6)
+                    setBackgroundResource(R.drawable.menu_button)
+                    setTextColor(Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(0, 0, 10, 0) }
+                    setOnClickListener {
+                        editText.setText(key)
+                        editText.setSelection(key.length)
+                    }
+                }
+                chipRow.addView(btn)
+            }
+            hsv.addView(chipRow)
+            rootLayout.addView(hsv)
+
+            AlertDialog.Builder(ctx)
+                .setTitle("🖼️ 設定頻道台標 Logo")
+                .setView(rootLayout)
+                .setPositiveButton("套用") { _, _ ->
+                    val newLogo = editText.text.toString().trim()
+                    if (!ChannelOrderManager.isSafeLogoSource(newLogo)) {
+                        Toast.makeText(ctx, "不支援的 Logo 來源格式", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    myActivity.customLogo = newLogo
+                    val effective = newLogo.ifEmpty { myActivity.defaultLogo }
+                    pref.summary = effective.ifEmpty { "尚未設定 (自動生成頻道圖示)" }
+                }
+                .setNeutralButton("清除") { _, _ ->
+                    myActivity.customLogo = ""
+                    pref.summary = myActivity.defaultLogo.ifEmpty { "尚未設定 (自動生成頻道圖示)" }
+                }
+                .setNegativeButton("取消", null)
+                .show()
+        }
+
+        private fun showCategoryPickerDialog(pref: Preference) {
+            val ctx = requireContext()
+            val currentRaw = myActivity.customCategory.ifEmpty { myActivity.defaultCategory }
+            val currentTags = ChannelOrderManager.parseCategoryTags(currentRaw).toMutableSet()
+
+            val presets = ChannelOrderManager.PRESET_CATEGORIES.toTypedArray()
+            val checked = BooleanArray(presets.size) { idx ->
+                currentTags.any { it.equals(presets[idx], ignoreCase = true) }
+            }
+            val extraTags = currentTags.filter { tag ->
+                presets.none { it.equals(tag, ignoreCase = true) }
+            }
+
+            val container = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(32, 16, 32, 8)
+            }
+            val customInput = EditText(ctx).apply {
+                hint = "選填自訂標籤 (多組以逗號分隔)"
+                setSingleLine()
+                setText(extraTags.joinToString(", "))
+            }
+            container.addView(customInput)
+
+            AlertDialog.Builder(ctx)
+                .setTitle("🏷️ 設定頻道分類標籤")
+                .setMultiChoiceItems(presets, checked) { _, which, isChecked ->
+                    checked[which] = isChecked
+                }
+                .setView(container)
+                .setPositiveButton("套用") { _, _ ->
+                    val selected = ArrayList<String>()
+                    presets.forEachIndexed { idx, label ->
+                        if (checked[idx]) selected.add(label)
+                    }
+                    ChannelOrderManager.parseCategoryTags(customInput.text.toString()).forEach { extra ->
+                        if (selected.none { it.equals(extra, ignoreCase = true) }) {
+                            selected.add(extra)
+                        }
+                    }
+                    val joined = selected.joinToString(",")
+                    myActivity.customCategory = joined
+                    val effective = joined.ifEmpty { myActivity.defaultCategory }
+                    pref.summary = effective.ifEmpty { "未分類 (點擊選擇新聞/財經/綜合/LiveCam/喜愛)" }
+                }
+                .setNeutralButton("清除") { _, _ ->
+                    myActivity.customCategory = ""
+                    pref.summary = myActivity.defaultCategory.ifEmpty { "未分類 (點擊選擇新聞/財經/綜合/LiveCam/喜愛)" }
+                }
+                .setNegativeButton("取消", null)
+                .show()
         }
 
         private fun showYouTubeSearchDialog() {

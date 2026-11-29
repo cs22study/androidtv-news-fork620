@@ -15,6 +15,9 @@ import android.webkit.WebView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
@@ -58,6 +61,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
@@ -102,6 +106,26 @@ class MainActivity : AppCompatActivity() {
     val textView: TextView by lazy { findViewById(R.id.textView) }
     val textInfo: TextView by lazy { findViewById(R.id.textInfo) }
     val errorMessageView: TextView by lazy { findViewById(R.id.errorMessage) }
+    val channelInfoBanner: LinearLayout by lazy { findViewById(R.id.channelInfoBanner) }
+    val bannerLogo: ImageView by lazy { findViewById(R.id.bannerLogo) }
+    val bannerNumber: TextView by lazy { findViewById(R.id.bannerNumber) }
+    val bannerName: TextView by lazy { findViewById(R.id.bannerName) }
+    val bannerCategory: TextView by lazy { findViewById(R.id.bannerCategory) }
+    val bannerStatus: TextView by lazy { findViewById(R.id.bannerStatus) }
+    val vodProgressContainer: LinearLayout by lazy { findViewById(R.id.vodProgressContainer) }
+    val vodActionBadge: TextView by lazy { findViewById(R.id.vodActionBadge) }
+    val vodChannelTitle: TextView by lazy { findViewById(R.id.vodChannelTitle) }
+    val vodSpeedBadge: TextView by lazy { findViewById(R.id.vodSpeedBadge) }
+    val vodCurrentTime: TextView by lazy { findViewById(R.id.vodCurrentTime) }
+    val vodTotalTime: TextView by lazy { findViewById(R.id.vodTotalTime) }
+    val vodProgressBar: ProgressBar by lazy { findViewById(R.id.vodProgressBar) }
+    var hideBannerJob: Job? = null
+    var hideVodOverlayJob: Job? = null
+    var vodSaveJob: Job? = null
+    var vodPlaybackSpeed: Float = VodPlaybackHelper.DEFAULT_VOD_SPEED
+    var hasAppliedVodResumeForCurrentPlay: Boolean = false
+    @Volatile
+    var resetChannelOrderOnNextRead: Boolean = false
     var backgroundExtractJob: Job? = null
     var readChannelListJob: Job? = null
     val okHttpClient: OkHttpClient = MyApplication.okHttpClient
@@ -158,6 +182,8 @@ class MainActivity : AppCompatActivity() {
             channel[channelNum].format = data.getStringExtra("customFormat").orEmpty()
             channel[channelNum].setVolume(data.getStringExtra("customVolume").orEmpty())
             channel[channelNum].header = data.getStringExtra("customHeader").orEmpty()
+            channel[channelNum].logo = data.getStringExtra("customLogo").orEmpty()
+            channel[channelNum].category = data.getStringExtra("customCategory").orEmpty()
             play(channelNum)
             saveSettings()
         } else {
@@ -178,7 +204,8 @@ class MainActivity : AppCompatActivity() {
                     defaultVolume.toFloat(),
                     "",
                     HashMap(),
-                    false
+                    false,
+                    isFromConfig = false
                 ).apply {
                     name = customName
                     isHidden = data.getBooleanExtra("isHidden", false)
@@ -186,8 +213,11 @@ class MainActivity : AppCompatActivity() {
                     format = data.getStringExtra("customFormat").orEmpty()
                     setVolume(data.getStringExtra("customVolume").orEmpty())
                     header = data.getStringExtra("customHeader").orEmpty()
+                    logo = data.getStringExtra("customLogo").orEmpty()
+                    category = data.getStringExtra("customCategory").orEmpty()
                 }
                 channel.add(ch)
+                ChannelOrderManager.assignUids(channel)
                 saveSettings()
                 switchChannel(channel.size - 1)
             } else {
@@ -268,6 +298,9 @@ class MainActivity : AppCompatActivity() {
         hideStatusBar = preferences.getBoolean("hideStatusBar", false)
         useExternalJS = preferences.getBoolean("useExternalJS", false)
         aspectRatioMode = preferences.getInt("aspectRatioMode", 0)
+        vodPlaybackSpeed = VodPlaybackHelper.normalizeSpeed(
+            preferences.getFloat("vodPlaybackSpeed", VodPlaybackHelper.DEFAULT_VOD_SPEED)
+        )
 
         player.addListener(object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -296,6 +329,9 @@ class MainActivity : AppCompatActivity() {
                 when (state) {
                     Player.STATE_BUFFERING -> {
                         textInfo.text = "緩衝中..."
+                        if (channelInfoBanner.visibility == View.VISIBLE) {
+                            bannerStatus.text = "緩衝中..."
+                        }
                     }
                     Player.STATE_READY -> {
                         if (!isStarted) {
@@ -305,8 +341,33 @@ class MainActivity : AppCompatActivity() {
                         textInfo.text = ""
                         errorCount = 0
                         adjustVideoAspectRatio()
+                        if (isCurrentPlaybackVod()) {
+                            player.setPlaybackSpeed(vodPlaybackSpeed)
+                            if (!hasAppliedVodResumeForCurrentPlay && channelNum in channel.indices) {
+                                hasAppliedVodResumeForCurrentPlay = true
+                                val savedPos = getSavedVodPosition(channel[channelNum].url)
+                                if (VodPlaybackHelper.shouldResumeVod(savedPos, player.duration)) {
+                                    player.seekTo(savedPos)
+                                    showVodProgressOverlay("▶ 已續播上次進度", autoHideMs = 4000L)
+                                }
+                            }
+                            startVodPositionSaver()
+                        } else {
+                            player.setPlaybackSpeed(VodPlaybackHelper.DEFAULT_VOD_SPEED)
+                            vodSaveJob?.cancel()
+                        }
+                        if (channelNum in channel.indices && channelInfoBanner.visibility == View.VISIBLE) {
+                            showChannelBanner(
+                                channelNum,
+                                if (isCurrentPlaybackVod()) "點播播放中 (${VodPlaybackHelper.formatSpeedLabel(vodPlaybackSpeed)})" else "直播播放中",
+                                autoHideMs = 4000L
+                            )
+                        }
                     }
                     Player.STATE_ENDED -> {
+                        if (channelNum in channel.indices && isCurrentPlaybackVod()) {
+                            saveVodPosition(channel[channelNum].url, 0L)
+                        }
                         channel[channelNum].clearVideo()
                         play(channelNum)
                     }
@@ -472,6 +533,7 @@ class MainActivity : AppCompatActivity() {
 
             var customChannelList: JsonObject? = null
             var newChannelArray: List<CustomChannel>? = null
+            var savedOrder: List<String> = emptyList()
             val customFile = if (extDir != null) File(extDir, "custom.txt") else null
             val internalCustomFile = File(filesDir, "custom.txt")
 
@@ -514,6 +576,12 @@ class MainActivity : AppCompatActivity() {
                     customJsonObject["newChannelArray"]?.jsonArray?.let { arr ->
                         newChannelArray = json.decodeFromJsonElement<List<CustomChannel>>(arr)
                     }
+                    if (!resetChannelOrderOnNextRead) {
+                        customJsonObject["channelOrder"]?.jsonArray?.let { arr ->
+                            savedOrder = arr.mapNotNull { el -> el.jsonPrimitive.content.takeIf { it.isNotEmpty() } }
+                        }
+                    }
+                    resetChannelOrderOnNextRead = false
                 } catch (e: Exception) {
                     Log.e(TAG, "Parse custom.txt error", e)
                 }
@@ -529,6 +597,11 @@ class MainActivity : AppCompatActivity() {
                     ch.setVolume(customChannelObject.customVolume)
                     ch.header = customChannelObject.customHeader
                     ch.isHidden = customChannelObject.isHidden
+                    ch.logo = customChannelObject.customLogo
+                    ch.category = customChannelObject.customCategory
+                    if (customChannelObject.uid.isNotEmpty()) {
+                        ch.uid = customChannelObject.uid
+                    }
                 }
             }
 
@@ -541,7 +614,9 @@ class MainActivity : AppCompatActivity() {
                     defaultVolume.toFloat(),
                     "",
                     HashMap(),
-                    false
+                    false,
+                    isFromConfig = false,
+                    uid = it.uid
                 ).apply {
                     url = it.customUrl
                     name = it.customName
@@ -549,8 +624,15 @@ class MainActivity : AppCompatActivity() {
                     setVolume(it.customVolume)
                     header = it.customHeader
                     isHidden = it.isHidden
+                    logo = it.customLogo
+                    category = it.customCategory
                 }
                 channel.add(ch)
+            }
+
+            ChannelOrderManager.assignUids(channel)
+            if (savedOrder.isNotEmpty()) {
+                channel = ChannelOrderManager.applyOrder(channel, savedOrder)
             }
 
             if (saveVideoUrl && !noVideoCache) {
@@ -622,7 +704,21 @@ class MainActivity : AppCompatActivity() {
             val ytdlOptions = ch.ytdlOptions
             val isWebView = ch.isWebView
             val scriptOnFinish = ch.scriptOnFinish
-            val channelObject = Channel(url, name, format, volume, header, ytdlOptions, isWebView, scriptOnFinish)
+            val logo = ch.logo
+            val category = ch.category
+            val channelObject = Channel(
+                defaultUrl = url,
+                defaultName = name,
+                defaultFormat = format,
+                defaultVolume = volume,
+                defaultHeader = header,
+                ydlOptions = ytdlOptions,
+                isWebView = isWebView,
+                scriptOnFinish = scriptOnFinish,
+                defaultLogo = logo,
+                defaultCategory = category,
+                isFromConfig = true
+            )
             channel.add(channelObject)
         }
     }
@@ -650,20 +746,176 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun switchChannel(num: Int) {
+        persistCurrentVodPosition()
         player.stop()
         errorMessageView.text = ""
         channelNum = num
         play(num)
     }
 
+    fun isCurrentPlaybackVod(): Boolean {
+        return !player.isCurrentMediaItemLive &&
+            player.isCurrentMediaItemSeekable &&
+            player.duration > 0L
+    }
+
+    private fun vodPrefKey(url: String): String {
+        return "vod_pos_${url.hashCode()}_${url.length}"
+    }
+
+    private fun getSavedVodPosition(url: String): Long {
+        if (url.isBlank()) return 0L
+        return preferences.getLong(vodPrefKey(url), 0L)
+    }
+
+    private fun saveVodPosition(url: String, posMs: Long) {
+        if (url.isBlank()) return
+        preferences.edit {
+            if (posMs <= 0L) remove(vodPrefKey(url))
+            else putLong(vodPrefKey(url), posMs)
+        }
+    }
+
+    private fun persistCurrentVodPosition() {
+        if (channelNum in channel.indices && isCurrentPlaybackVod()) {
+            val pos = player.currentPosition
+            val dur = player.duration
+            if (VodPlaybackHelper.shouldResumeVod(pos, dur)) {
+                saveVodPosition(channel[channelNum].url, pos)
+            } else if (dur > 0L && pos >= dur - VodPlaybackHelper.RESUME_END_MARGIN_MS) {
+                saveVodPosition(channel[channelNum].url, 0L)
+            }
+        }
+    }
+
+    private fun startVodPositionSaver() {
+        vodSaveJob?.cancel()
+        vodSaveJob = lifecycleScope.launch {
+            while (isStarted) {
+                delay(5000)
+                if (isCurrentPlaybackVod() && player.isPlaying) {
+                    persistCurrentVodPosition()
+                }
+            }
+        }
+    }
+
+    fun showVodProgressOverlay(actionLabel: String, autoHideMs: Long = 4000L) {
+        if (!isCurrentPlaybackVod()) return
+        channelInfoBanner.visibility = View.GONE
+        hideBannerJob?.cancel()
+
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val dur = player.duration.coerceAtLeast(1L)
+        val chName = channel.getOrNull(channelNum)?.name.orEmpty()
+
+        vodProgressContainer.visibility = View.VISIBLE
+        vodActionBadge.text = actionLabel
+        vodChannelTitle.text = "$channelNum. $chName"
+        vodSpeedBadge.text = "倍速: ${VodPlaybackHelper.formatSpeedLabel(vodPlaybackSpeed)}"
+        vodCurrentTime.text = VodPlaybackHelper.formatTimeMs(pos)
+        vodTotalTime.text = VodPlaybackHelper.formatTimeMs(dur)
+        vodProgressBar.progress = VodPlaybackHelper.computeProgressPermille(pos, dur)
+
+        hideVodOverlayJob?.cancel()
+        if (autoHideMs > 0) {
+            hideVodOverlayJob = lifecycleScope.launch {
+                delay(autoHideMs)
+                vodProgressContainer.visibility = View.GONE
+            }
+        }
+    }
+
+    fun seekVodBy(deltaMs: Long) {
+        if (!isCurrentPlaybackVod()) return
+        val dur = player.duration
+        val target = VodPlaybackHelper.computeSeekTarget(player.currentPosition, deltaMs, dur)
+        player.seekTo(target)
+        if (channelNum in channel.indices) {
+            saveVodPosition(channel[channelNum].url, target)
+        }
+        val sec = kotlin.math.abs(deltaMs / 1000L)
+        val badge = if (deltaMs >= 0L) "⏩ +${sec}秒" else "⏪ -${sec}秒"
+        showVodProgressOverlay(badge, autoHideMs = 4000L)
+    }
+
+    fun applyVodPlaybackSpeed(speed: Float) {
+        val normalized = VodPlaybackHelper.normalizeSpeed(speed)
+        vodPlaybackSpeed = normalized
+        preferences.edit(commit = true) {
+            putFloat("vodPlaybackSpeed", normalized)
+        }
+        val label = VodPlaybackHelper.formatSpeedLabel(normalized)
+        findViewById<Button>(R.id.btn_playback_speed)?.text = "⚡ 點播速度：$label"
+        if (isCurrentPlaybackVod()) {
+            player.setPlaybackSpeed(normalized)
+            showVodProgressOverlay("⚡ 速度 $label", autoHideMs = 3500L)
+        } else {
+            Toast.makeText(this, "⚡ 點播播放速度已設為：$label（點播頻道生效）", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun cyclePlaybackSpeed() {
+        applyVodPlaybackSpeed(VodPlaybackHelper.nextSpeed(vodPlaybackSpeed))
+    }
+
+    fun showPlaybackSpeedDialog(view: View) {
+        val labels = VodPlaybackHelper.VOD_SPEEDS.map { spd ->
+            val l = VodPlaybackHelper.formatSpeedLabel(spd)
+            if (spd == VodPlaybackHelper.DEFAULT_VOD_SPEED) "$l (預設)" else l
+        }.toTypedArray()
+        val checked = VodPlaybackHelper.VOD_SPEEDS.indexOfFirst {
+            kotlin.math.abs(it - vodPlaybackSpeed) < 0.01f
+        }.coerceAtLeast(2)
+
+        AlertDialog.Builder(this)
+            .setTitle("⚡ 選擇點播 (VOD) 播放速度")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                applyVodPlaybackSpeed(VodPlaybackHelper.VOD_SPEEDS[which])
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    fun showChannelBanner(num: Int, statusText: String, autoHideMs: Long = 4500L) {
+        val ch = channel.getOrNull(num) ?: return
+        channelInfoBanner.visibility = View.VISIBLE
+        bannerNumber.text = "CH $num"
+        bannerName.text = ch.name
+        val tags = ch.getCategoryTags()
+        if (tags.isNotEmpty()) {
+            bannerCategory.text = tags.joinToString(" · ")
+            bannerCategory.visibility = View.VISIBLE
+        } else {
+            bannerCategory.visibility = View.GONE
+        }
+        bannerStatus.text = statusText
+        ChannelLogoLoader.loadInto(this, bannerLogo, ch.logo, ch.name, ch.category)
+
+        hideBannerJob?.cancel()
+        if (autoHideMs > 0) {
+            hideBannerJob = lifecycleScope.launch {
+                delay(autoHideMs)
+                channelInfoBanner.visibility = View.GONE
+            }
+        }
+    }
+
     @OptIn(markerClass = [UnstableApi::class])
     fun play(num: Int) {
+        if (num !in channel.indices) return
+        hasAppliedVodResumeForCurrentPlay = false
+        vodSaveJob?.cancel()
+        hideVodOverlayJob?.cancel()
+        vodProgressContainer.visibility = View.GONE
         textInfo.text = String.format(
             Locale.ROOT,
             "正在載入 %d %s",
             num,
             channel[num].name
         )
+        showChannelBanner(num, "正在載入串流...", autoHideMs = 8000L)
 
         if (channel[num].isWebView) {
             player.stop()
@@ -674,6 +926,7 @@ class MainActivity : AppCompatActivity() {
                 findViewById<FrameLayout>(R.id.webViewContainer).addView(webView)
             }
             webViewHelper?.loadUrl(webView, channel[num].url, channel[num].scriptOnFinish, channel[num].okHttpHeaders)
+            showChannelBanner(num, "網頁播放模式", autoHideMs = 4500L)
             return
         }
 
@@ -787,19 +1040,41 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    audioManager.adjustVolume(
-                        AudioManager.ADJUST_LOWER,
-                        AudioManager.FLAG_PLAY_SOUND
-                    )
+                    if (isCurrentPlaybackVod()) {
+                        seekVodBy(-VodPlaybackHelper.SEEK_STEP_MS)
+                    } else {
+                        audioManager.adjustVolume(
+                            AudioManager.ADJUST_LOWER,
+                            AudioManager.FLAG_PLAY_SOUND
+                        )
+                    }
                     return true
                 }
 
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    audioManager.adjustVolume(
-                        AudioManager.ADJUST_RAISE,
-                        AudioManager.FLAG_PLAY_SOUND
-                    )
+                    if (isCurrentPlaybackVod()) {
+                        seekVodBy(VodPlaybackHelper.SEEK_STEP_MS)
+                    } else {
+                        audioManager.adjustVolume(
+                            AudioManager.ADJUST_RAISE,
+                            AudioManager.FLAG_PLAY_SOUND
+                        )
+                    }
                     return true
+                }
+
+                KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    if (isCurrentPlaybackVod()) {
+                        seekVodBy(-VodPlaybackHelper.SEEK_STEP_MS)
+                        return true
+                    }
+                }
+
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    if (isCurrentPlaybackVod()) {
+                        seekVodBy(VodPlaybackHelper.SEEK_STEP_MS)
+                        return true
+                    }
                 }
 
                 KeyEvent.KEYCODE_INFO -> {
@@ -919,13 +1194,19 @@ class MainActivity : AppCompatActivity() {
     fun showChannelList(view: View) {
         val nameArray = arrayOfNulls<String>(channel.size)
         val isHiddenArray = BooleanArray(channel.size)
+        val logoArray = arrayOfNulls<String>(channel.size)
+        val categoryArray = arrayOfNulls<String>(channel.size)
         for (i in channel.indices) {
             nameArray[i] = channel[i].name
             isHiddenArray[i] = channel[i].isHidden
+            logoArray[i] = channel[i].logo
+            categoryArray[i] = channel[i].category
         }
         val intent = Intent(this, ChannelListActivity::class.java).apply {
             putExtra("nameArray", nameArray)
             putExtra("isHiddenArray", isHiddenArray)
+            putExtra("logoArray", logoArray)
+            putExtra("categoryArray", categoryArray)
             putExtra("currentNum", channelNum)
         }
         showChannelListLauncher.launch(intent)
@@ -935,18 +1216,22 @@ class MainActivity : AppCompatActivity() {
 
     fun showChannelInfo(view: View) {
         val intent = Intent(this, ChannelInfoActivity::class.java).apply {
-            putExtra("isNewChannel", channelNum >= channelLengthOfConfig)
+            putExtra("isNewChannel", !channel[channelNum].isFromConfig)
             putExtra("index", channelNum)
             putExtra("defaultUrl", channel[channelNum].defaultUrl)
             putExtra("defaultName", channel[channelNum].defaultName)
             putExtra("defaultFormat", channel[channelNum].defaultFormat)
             putExtra("defaultVolume", channel[channelNum].defaultVolume)
             putExtra("defaultHeader", channel[channelNum].defaultHeader)
+            putExtra("defaultLogo", channel[channelNum].defaultLogo)
+            putExtra("defaultCategory", channel[channelNum].defaultCategory)
             putExtra("customUrl", channel[channelNum].customUrl)
             putExtra("customName", channel[channelNum].customName)
             putExtra("customFormat", channel[channelNum].customFormat)
             putExtra("customVolume", channel[channelNum].customVolume)
             putExtra("customHeader", channel[channelNum].customHeader)
+            putExtra("customLogo", channel[channelNum].customLogo)
+            putExtra("customCategory", channel[channelNum].customCategory)
             putExtra("isHidden", channel[channelNum].isHidden)
             putExtra("width", player.videoSize.width)
             putExtra("height", player.videoSize.height)
@@ -965,11 +1250,15 @@ class MainActivity : AppCompatActivity() {
             putExtra("defaultFormat", defaultFormat)
             putExtra("defaultVolume", defaultVolume.toFloat())
             putExtra("defaultHeader", "")
+            putExtra("defaultLogo", "")
+            putExtra("defaultCategory", "")
             putExtra("customUrl", "")
             putExtra("customName", "")
             putExtra("customFormat", "")
             putExtra("customVolume", "")
             putExtra("customHeader", "")
+            putExtra("customLogo", "")
+            putExtra("customCategory", "")
             putExtra("isHidden", false)
             putExtra("width", 0)
             putExtra("height", 0)
@@ -1033,6 +1322,7 @@ class MainActivity : AppCompatActivity() {
             override fun onConfigUpdated() {
                 lifecycleScope.launch(Dispatchers.Main) {
                     Toast.makeText(this@MainActivity, "已從 Web 後台更新頻道清單！", Toast.LENGTH_SHORT).show()
+                    resetChannelOrderOnNextRead = true
                     readChannelListJob?.cancel()
                     readChannelListJob = lifecycleScope.launch(Dispatchers.IO) {
                         readChannelList()
@@ -1068,13 +1358,31 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onCyclePlaybackSpeed() {
+                lifecycleScope.launch(Dispatchers.Main) {
+                    cyclePlaybackSpeed()
+                }
+            }
+
+            override fun onVodSeek(deltaMs: Long) {
+                lifecycleScope.launch(Dispatchers.Main) {
+                    if (isCurrentPlaybackVod()) {
+                        seekVodBy(deltaMs)
+                    } else {
+                        Toast.makeText(this@MainActivity, "目前為即時直播串流，無法快進/倒退", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
             override fun onChannelAdd(
                 name: String,
                 url: String,
                 format: String,
                 volume: String,
                 header: String,
-                isWebView: Boolean
+                isWebView: Boolean,
+                logo: String,
+                category: String
             ) {
                 lifecycleScope.launch(Dispatchers.Main) {
                     val ch = Channel(
@@ -1084,19 +1392,81 @@ class MainActivity : AppCompatActivity() {
                         volume.toFloatOrNull() ?: defaultVolume.toFloat(),
                         header,
                         HashMap(),
-                        isWebView
+                        isWebView,
+                        isFromConfig = false
                     ).apply {
                         this.name = name
                         this.url = url
                         this.format = format
                         if (volume.isNotEmpty()) this.setVolume(volume)
                         this.header = header
+                        this.logo = logo
+                        this.category = category
                     }
                     channel.add(ch)
+                    ChannelOrderManager.assignUids(channel)
                     saveSettings()
                     switchChannel(channel.size - 1)
                     Toast.makeText(this@MainActivity, "已新增頻道：$name", Toast.LENGTH_SHORT).show()
                 }
+            }
+
+            override fun onChannelUpdate(
+                index: Int,
+                name: String,
+                url: String,
+                format: String,
+                volume: String,
+                header: String,
+                isWebView: Boolean,
+                logo: String,
+                category: String
+            ): Boolean {
+                if (index !in channel.indices) return false
+                lifecycleScope.launch(Dispatchers.Main) {
+                    if (index !in channel.indices) return@launch
+                    val ch = channel[index]
+                    val urlChanged = ch.url != url
+                    val formatChanged = format.isNotEmpty() && ch.format != format
+                    if (urlChanged || formatChanged) {
+                        ch.clearVideo()
+                    }
+                    ch.name = name
+                    ch.url = url
+                    ch.format = format
+                    ch.setVolume(volume)
+                    ch.header = header
+                    ch.logo = logo
+                    ch.category = category
+                    saveSettings()
+                    if (channelNum == index) {
+                        play(index)
+                    }
+                    Toast.makeText(this@MainActivity, "已更新頻道：$name", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+
+            override fun onToggleFavorite(index: Int): Boolean? {
+                if (index !in channel.indices) return null
+                val newState = channel[index].toggleFavoriteTag()
+                lifecycleScope.launch(Dispatchers.Main) {
+                    saveSettings()
+                    val msg = if (newState) "已加入「自訂喜愛」" else "已從「自訂喜愛」移除"
+                    Toast.makeText(this@MainActivity, "${channel[index].name} $msg", Toast.LENGTH_SHORT).show()
+                }
+                return newState
+            }
+
+            override fun onReorderChannels(orderIndices: List<Int>): Boolean {
+                val updatedCurrent = ChannelOrderManager.reorderByIndices(channel, orderIndices, channelNum)
+                    ?: return false
+                channelNum = updatedCurrent
+                lifecycleScope.launch(Dispatchers.Main) {
+                    saveSettings()
+                    Toast.makeText(this@MainActivity, "🔀 頻道順序已更新並同步！", Toast.LENGTH_SHORT).show()
+                }
+                return true
             }
 
             override fun onToggleHidden(index: Int) {
@@ -1113,6 +1483,7 @@ class MainActivity : AppCompatActivity() {
                 lifecycleScope.launch(Dispatchers.Main) {
                     channel.clear()
                     channel.addAll(channels)
+                    ChannelOrderManager.assignUids(channel)
                     channelLengthOfConfig = 0
                     saveSettings()
                     if (channelNum >= channel.size) {
@@ -1278,25 +1649,35 @@ class MainActivity : AppCompatActivity() {
         // Channel list not initialized, do not write empty list
         if (!channelListLoaded) return
 
-        val customChannels = channel.map { ch ->
-            CustomChannel(
-                customUrl = ch.customUrl,
-                customName = ch.customName,
-                customFormat = ch.customFormat,
-                customVolume = ch.customVolume,
-                customHeader = ch.customHeader,
-                isHidden = ch.isHidden
-            )
-        }
+        ChannelOrderManager.assignUids(channel)
+        channelLengthOfConfig = channel.count { it.isFromConfig }
+
+        fun toCustomChannel(ch: Channel) = CustomChannel(
+            customUrl = ch.customUrl,
+            customName = ch.customName,
+            customFormat = ch.customFormat,
+            customVolume = ch.customVolume,
+            customHeader = ch.customHeader,
+            isHidden = ch.isHidden,
+            customLogo = ch.customLogo,
+            customCategory = ch.customCategory,
+            uid = ch.uid
+        )
+
         val jsonString = buildJsonObject {
             putJsonObject("customChannelList") {
-                customChannels.take(channelLengthOfConfig).forEachIndexed { index, ch ->
-                    put(channel[index].defaultName, json.encodeToJsonElement(ch))
+                channel.filter { it.isFromConfig }.forEach { ch ->
+                    put(ch.defaultName, json.encodeToJsonElement(toCustomChannel(ch)))
                 }
             }
             putJsonArray("newChannelArray") {
-                customChannels.drop(channelLengthOfConfig).forEach { ch ->
-                    add(json.encodeToJsonElement(ch))
+                channel.filter { !it.isFromConfig }.forEach { ch ->
+                    add(json.encodeToJsonElement(toCustomChannel(ch)))
+                }
+            }
+            putJsonArray("channelOrder") {
+                channel.forEach { ch ->
+                    add(json.encodeToJsonElement(ch.uid))
                 }
             }
         }.toString()
@@ -1369,6 +1750,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        persistCurrentVodPosition()
+        vodSaveJob?.cancel()
         isStarted = false
         player.stop()
         webViewHelper?.stop(webView)
