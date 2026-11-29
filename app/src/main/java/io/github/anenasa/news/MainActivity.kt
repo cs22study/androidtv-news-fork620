@@ -47,6 +47,7 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.system.exitProcess
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -119,6 +120,8 @@ class MainActivity : AppCompatActivity() {
     val vodCurrentTime: TextView by lazy { findViewById(R.id.vodCurrentTime) }
     val vodTotalTime: TextView by lazy { findViewById(R.id.vodTotalTime) }
     val vodProgressBar: ProgressBar by lazy { findViewById(R.id.vodProgressBar) }
+    val vodPlayPauseBtn: Button by lazy { findViewById(R.id.vodPlayPauseBtn) }
+    val customCategories: ArrayList<String> = ArrayList()
     var hideBannerJob: Job? = null
     var hideVodOverlayJob: Job? = null
     var vodSaveJob: Job? = null
@@ -143,8 +146,72 @@ class MainActivity : AppCompatActivity() {
 
     private val showChannelListLauncher = registerForActivityResult(StartActivityForResult()) { result: ActivityResult? ->
         val data = result?.data
-        if (result?.resultCode == RESULT_OK && data != null) {
-            switchChannel(data.getIntExtra("channelNum", 0))
+        if (data != null && data.getBooleanExtra("hasEdits", false)) {
+            var changed = false
+            data.getStringArrayExtra("customCategories")?.let { cats ->
+                customCategories.clear()
+                customCategories.addAll(cats.filter { it.isNotBlank() }.distinct())
+                changed = true
+            }
+            val modUids = data.getStringArrayExtra("modifiedUids")
+            val modCats = data.getStringArrayExtra("modifiedCats")
+            if (modUids != null && modCats != null) {
+                for (i in modUids.indices) {
+                    val uid = modUids[i]
+                    val newCat = modCats.getOrNull(i) ?: continue
+                    channel.firstOrNull { it.uid == uid }?.let { ch ->
+                        ch.category = newCat
+                        changed = true
+                    }
+                }
+            }
+            @Suppress("DEPRECATION")
+            val addedBundles = data.getParcelableArrayListExtra<Bundle>("addedChannels")
+            addedBundles?.forEach { b ->
+                val cName = b.getString("customName").orEmpty()
+                val cUrl = b.getString("customUrl").orEmpty()
+                if (cUrl.isNotEmpty() || cName.isNotEmpty()) {
+                    val ch = Channel(
+                        "",
+                        "",
+                        defaultFormat,
+                        defaultVolume.toFloat(),
+                        "",
+                        HashMap(),
+                        false,
+                        isFromConfig = false
+                    ).apply {
+                        name = cName
+                        url = cUrl
+                        format = b.getString("customFormat").orEmpty()
+                        setVolume(b.getString("customVolume").orEmpty())
+                        header = b.getString("customHeader").orEmpty()
+                        logo = b.getString("customLogo").orEmpty()
+                        category = b.getString("customCategory").orEmpty()
+                        isHidden = b.getBoolean("isHidden", false)
+                    }
+                    channel.add(ch)
+                    changed = true
+                }
+            }
+            val reorderedUids = data.getStringArrayExtra("reorderedUids")
+            if (reorderedUids != null && reorderedUids.isNotEmpty()) {
+                ChannelOrderManager.assignUids(channel)
+                val currentUid = channel.getOrNull(channelNum)?.uid
+                channel = ChannelOrderManager.applyOrder(channel, reorderedUids.toList())
+                if (currentUid != null) {
+                    channelNum = channel.indexOfFirst { it.uid == currentUid }.coerceAtLeast(0)
+                }
+                changed = true
+            }
+            if (changed) {
+                ChannelOrderManager.assignUids(channel)
+                saveSettings()
+            }
+        }
+        if (result?.resultCode == RESULT_OK && data != null && data.hasExtra("channelNum")) {
+            val targetIdx = data.getIntExtra("channelNum", 0).coerceIn(0, (channel.size - 1).coerceAtLeast(0))
+            switchChannel(targetIdx)
         } else {
             play(channelNum)
         }
@@ -581,6 +648,15 @@ class MainActivity : AppCompatActivity() {
                             savedOrder = arr.mapNotNull { el -> el.jsonPrimitive.content.takeIf { it.isNotEmpty() } }
                         }
                     }
+                    customJsonObject["customCategories"]?.jsonArray?.let { arr ->
+                        customCategories.clear()
+                        arr.forEach { el ->
+                            val c = el.jsonPrimitive.content.trim()
+                            if (c.isNotEmpty() && customCategories.none { it.equals(c, ignoreCase = true) }) {
+                                customCategories.add(c)
+                            }
+                        }
+                    }
                     resetChannelOrderOnNextRead = false
                 } catch (e: Exception) {
                     Log.e(TAG, "Parse custom.txt error", e)
@@ -816,14 +892,39 @@ class MainActivity : AppCompatActivity() {
         vodCurrentTime.text = VodPlaybackHelper.formatTimeMs(pos)
         vodTotalTime.text = VodPlaybackHelper.formatTimeMs(dur)
         vodProgressBar.progress = VodPlaybackHelper.computeProgressPermille(pos, dur)
+        vodPlayPauseBtn.text = if (player.isPlaying) "⏸ 暫停" else "▶ 繼續"
 
         hideVodOverlayJob?.cancel()
-        if (autoHideMs > 0) {
+        val effectiveAutoHide = if (!player.isPlaying) 0L else autoHideMs
+        if (effectiveAutoHide > 0) {
             hideVodOverlayJob = lifecycleScope.launch {
-                delay(autoHideMs)
-                vodProgressContainer.visibility = View.GONE
+                delay(effectiveAutoHide)
+                if (player.isPlaying) {
+                    vodProgressContainer.visibility = View.GONE
+                }
             }
         }
+    }
+
+    fun toggleVodPlayPause() {
+        if (!isCurrentPlaybackVod()) return
+        if (player.isPlaying) {
+            persistCurrentVodPosition()
+            player.pause()
+            showVodProgressOverlay("⏸ 已暫停", autoHideMs = 0L)
+        } else {
+            player.play()
+            showVodProgressOverlay("▶ 繼續播放", autoHideMs = 3500L)
+        }
+    }
+
+    fun onVodPlayPauseClick(view: View) {
+        toggleVodPlayPause()
+    }
+
+    fun onVodPlayPauseFromMenu(view: View) {
+        supportFragmentManager.popBackStack()
+        toggleVodPlayPause()
     }
 
     fun seekVodBy(deltaMs: Long) {
@@ -994,6 +1095,8 @@ class MainActivity : AppCompatActivity() {
                             it.cancel()
                             showSettings(findViewById(R.id.container))
                         }
+                    } else if (input.isEmpty() && isCurrentPlaybackVod() && vodProgressContainer.visibility == View.VISIBLE) {
+                        toggleVodPlayPause()
                     } else if (input.isEmpty()) {
                         showMenu()
                     } else if (input.toInt() < channel.size) {
@@ -1005,9 +1108,32 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
 
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> {
+                    if (isCurrentPlaybackVod()) {
+                        toggleVodPlayPause()
+                        return true
+                    }
+                }
+
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    if (isCurrentPlaybackVod() && player.isPlaying) {
+                        toggleVodPlayPause()
+                        return true
+                    }
+                }
+
+                KeyEvent.KEYCODE_MEDIA_PLAY -> {
+                    if (isCurrentPlaybackVod() && !player.isPlaying) {
+                        toggleVodPlayPause()
+                        return true
+                    }
+                }
+
                 KeyEvent.KEYCODE_BACK -> {
                     if (!input.isEmpty()) {
                         clearInput()
+                    } else if (vodProgressContainer.visibility == View.VISIBLE && player.isPlaying) {
+                        vodProgressContainer.visibility = View.GONE
                     } else {
                         AlertDialog.Builder(this)
                             .setTitle("退出")
@@ -1192,21 +1318,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun showChannelList(view: View) {
+        ChannelOrderManager.assignUids(channel)
         val nameArray = arrayOfNulls<String>(channel.size)
         val isHiddenArray = BooleanArray(channel.size)
         val logoArray = arrayOfNulls<String>(channel.size)
         val categoryArray = arrayOfNulls<String>(channel.size)
+        val uidArray = arrayOfNulls<String>(channel.size)
         for (i in channel.indices) {
             nameArray[i] = channel[i].name
             isHiddenArray[i] = channel[i].isHidden
             logoArray[i] = channel[i].logo
-            categoryArray[i] = channel[i].category
+            categoryArray[i] = channel[i].effectiveCategory()
+            uidArray[i] = channel[i].uid
         }
         val intent = Intent(this, ChannelListActivity::class.java).apply {
             putExtra("nameArray", nameArray)
             putExtra("isHiddenArray", isHiddenArray)
             putExtra("logoArray", logoArray)
             putExtra("categoryArray", categoryArray)
+            putExtra("uidArray", uidArray)
+            putExtra("customCategories", customCategories.toTypedArray())
             putExtra("currentNum", channelNum)
         }
         showChannelListLauncher.launch(intent)
@@ -1374,6 +1505,16 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onTogglePlayPause() {
+                lifecycleScope.launch(Dispatchers.Main) {
+                    if (isCurrentPlaybackVod()) {
+                        toggleVodPlayPause()
+                    } else {
+                        Toast.makeText(this@MainActivity, "目前為即時直播串流", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
             override fun onChannelAdd(
                 name: String,
                 url: String,
@@ -1420,7 +1561,8 @@ class MainActivity : AppCompatActivity() {
                 header: String,
                 isWebView: Boolean,
                 logo: String,
-                category: String
+                category: String,
+                newIndex: Int?
             ): Boolean {
                 if (index !in channel.indices) return false
                 lifecycleScope.launch(Dispatchers.Main) {
@@ -1438,14 +1580,120 @@ class MainActivity : AppCompatActivity() {
                     ch.header = header
                     ch.logo = logo
                     ch.category = category
+                    var targetIdx = index
+                    if (newIndex != null && newIndex in channel.indices && newIndex != index) {
+                        val updatedCurr = ChannelOrderManager.moveChannelToRank(channel, index, newIndex, channelNum)
+                        if (updatedCurr != null) {
+                            channelNum = updatedCurr
+                        }
+                        targetIdx = newIndex
+                    }
                     saveSettings()
-                    if (channelNum == index) {
-                        play(index)
+                    if (channelNum == targetIdx && (urlChanged || formatChanged)) {
+                        play(targetIdx)
                     }
                     Toast.makeText(this@MainActivity, "已更新頻道：$name", Toast.LENGTH_SHORT).show()
                 }
                 return true
             }
+
+            override fun onBatchUpdateChannels(updates: List<LocalWebServer.BatchChannelEdit>): Boolean {
+                if (updates.isEmpty()) return false
+                lifecycleScope.launch(Dispatchers.Main) {
+                    ChannelOrderManager.assignUids(channel)
+                    val currentUid = channel.getOrNull(channelNum)?.uid
+                    val sorted = updates.sortedBy { it.rank }
+                    val byIndex = channel.withIndex().associate { it.index to it.value }
+                    val newList = ArrayList<Channel>(channel.size)
+                    val usedIndices = HashSet<Int>()
+                    for (item in sorted) {
+                        val ch = byIndex[item.index] ?: continue
+                        usedIndices.add(item.index)
+                        if (item.name.isNotBlank()) ch.name = item.name
+                        ch.logo = item.logo
+                        ch.category = item.category
+                        ch.isHidden = item.isHidden
+                        newList.add(ch)
+                    }
+                    for (i in channel.indices) {
+                        if (!usedIndices.contains(i)) {
+                            newList.add(channel[i])
+                        }
+                    }
+                    channel.clear()
+                    channel.addAll(newList)
+                    if (currentUid != null) {
+                        channelNum = channel.indexOfFirst { it.uid == currentUid }.coerceAtLeast(0)
+                    }
+                    saveSettings()
+                    Toast.makeText(this@MainActivity, "✅ 已批次更新 ${updates.size} 個頻道與排序！", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+
+            override fun onAutoCategorizeChannels(): Int {
+                var count = 0
+                for (ch in channel) {
+                    if (ch.category.isBlank()) {
+                        ch.category = ChannelOrderManager.inferCategory(ch.name, ch.url)
+                        count++
+                    }
+                }
+                lifecycleScope.launch(Dispatchers.Main) {
+                    saveSettings()
+                    Toast.makeText(this@MainActivity, "✨ 已智慧自動分類 $count 個頻道！", Toast.LENGTH_SHORT).show()
+                }
+                return count
+            }
+
+            override fun onManageCategory(action: String, name: String, newName: String): Boolean {
+                val trimmed = name.trim()
+                if (trimmed.isEmpty()) return false
+                when (action) {
+                    "add" -> {
+                        val allExisting = ChannelOrderManager.buildCategoryTabs(
+                            channel.map { it.effectiveCategory() },
+                            customCategories
+                        )
+                        if (allExisting.any { it.equals(trimmed, ignoreCase = true) }) return false
+                        customCategories.add(trimmed)
+                    }
+                    "rename" -> {
+                        val target = newName.trim()
+                        if (target.isEmpty()) return false
+                        for (i in customCategories.indices) {
+                            if (customCategories[i].equals(trimmed, ignoreCase = true)) {
+                                customCategories[i] = target
+                            }
+                        }
+                        if (customCategories.none { it.equals(target, ignoreCase = true) } &&
+                            ChannelOrderManager.PRESET_CATEGORIES.none { it.equals(target, ignoreCase = true) }
+                        ) {
+                            customCategories.add(target)
+                        }
+                        for (ch in channel) {
+                            val current = ch.category.ifBlank { ch.effectiveCategory() }
+                            ch.category = ChannelOrderManager.renameCategoryInTags(current, trimmed, target)
+                        }
+                    }
+                    "delete" -> {
+                        customCategories.removeAll { it.equals(trimmed, ignoreCase = true) }
+                        for (ch in channel) {
+                            if (ch.category.isNotBlank()) {
+                                ch.category = ChannelOrderManager.removeCategoryFromTags(ch.category, trimmed)
+                            }
+                        }
+                    }
+                    else -> return false
+                }
+                lifecycleScope.launch(Dispatchers.Main) {
+                    saveSettings()
+                    Toast.makeText(this@MainActivity, "🏷️ 分類群組已更新", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
+
+            override fun getCustomCategories(): List<String> = customCategories.toList()
 
             override fun onToggleFavorite(index: Int): Boolean? {
                 if (index !in channel.indices) return null
@@ -1517,6 +1765,120 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("取消", null)
             .show()
         supportFragmentManager.popBackStack()
+    }
+
+    fun showAboutApp(view: View) {
+        supportFragmentManager.popBackStack()
+        val currentVersion = BuildConfig.VERSION_NAME.substringBefore("-")
+        val message = """
+            📺 新聞直播 Fork620
+            • 目前版本：v${BuildConfig.VERSION_NAME}
+            • 專屬識別碼：${BuildConfig.APPLICATION_ID}
+            • 專案首頁：https://github.com/cs22study/androidtv-news-fork620
+
+            🙏 特別致謝：
+            • 致謝原作者 anenasa (github.com/anenasa/androidtv-news) 提供開源新聞直播基礎架構與台灣各大新聞/影視串流解析核心。
+            • 致謝 TVBox 專案啟發區網 Web 遠端推播與管理介面設計。
+            • 致謝開源專案與函式庫：yt-dlp (Unlicense)、Chaquopy (MIT)、ytdlp-ejs / QuickJS (MIT)、AndroidX Media3 ExoPlayer (Apache 2.0)、OkHttp (Apache 2.0)、Jsoup、Storage Chooser (MPL 2.0)、ACRA。
+        """.trimIndent()
+
+        AlertDialog.Builder(this)
+            .setTitle("ℹ️ 關於 新聞直播 Fork620")
+            .setMessage(message)
+            .setPositiveButton("🔄 檢查更新") { _, _ ->
+                checkForAppUpdatesInteractive(currentVersion)
+            }
+            .setNeutralButton("📥 手動更新") { _, _ ->
+                showManualUpdateDialog()
+            }
+            .setNegativeButton("關閉", null)
+            .show()
+    }
+
+    private fun checkForAppUpdatesInteractive(currentVersion: String) {
+        Toast.makeText(this, "正在檢查 Fork620 最新版本...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url("https://raw.githubusercontent.com/cs22study/androidtv-news-fork620/main/VERSION")
+                    .build()
+                val versionNew: String?
+                MyApplication.okHttpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                    versionNew = response.body.string().trim()
+                }
+                withContext(Dispatchers.Main) {
+                    if (!versionNew.isNullOrEmpty() && versionNew != currentVersion) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("🎉 發現新版本 v$versionNew")
+                            .setMessage("目前版本：v$currentVersion\n最新版本：v$versionNew\n\n是否立即前往 GitHub Releases 下載最新安裝檔？")
+                            .setPositiveButton("立即前往下載") { _, _ ->
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    "https://github.com/cs22study/androidtv-news-fork620/releases".toUri()
+                                )
+                                startActivity(intent)
+                            }
+                            .setNegativeButton("稍後", null)
+                            .show()
+                    } else {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("✅ 已是最新版本")
+                            .setMessage("目前已經是最新版 v$currentVersion！")
+                            .setPositiveButton("確定", null)
+                            .show()
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "檢查更新失敗：${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun showManualUpdateDialog() {
+        val options = arrayOf(
+            "🌐 前往 GitHub Releases 手動下載最新 APK",
+            "🔧 立即手動更新 yt-dlp 串流解析核心",
+            "⚙️ 開啟完整系統設定頁面"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("📥 手動更新項目")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            "https://github.com/cs22study/androidtv-news-fork620/releases".toUri()
+                        )
+                        startActivity(intent)
+                    }
+                    1 -> {
+                        Toast.makeText(this, "正在更新 yt-dlp，請稍候...", Toast.LENGTH_SHORT).show()
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                YtDlp.download(getExternalFilesDir(null))
+                                withContext(Dispatchers.Main) {
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("✅ yt-dlp 更新完成")
+                                        .setMessage("已下載最新 yt-dlp，將重新啟動 APP 以套用新版核心。")
+                                        .setCancelable(false)
+                                        .setPositiveButton("立即重啟") { _, _ -> exitProcess(0) }
+                                        .show()
+                                }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(this@MainActivity, "yt-dlp 更新失敗：${e.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                    2 -> showSettings(findViewById(R.id.container))
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     fun exitApp(view: View) {
@@ -1678,6 +2040,11 @@ class MainActivity : AppCompatActivity() {
             putJsonArray("channelOrder") {
                 channel.forEach { ch ->
                     add(json.encodeToJsonElement(ch.uid))
+                }
+            }
+            putJsonArray("customCategories") {
+                customCategories.forEach { cat ->
+                    add(json.encodeToJsonElement(cat))
                 }
             }
         }.toString()

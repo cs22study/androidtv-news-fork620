@@ -72,7 +72,15 @@ class MenuFragment : Fragment() {
         }
         aspectBtn?.text = "📐 畫面比例：$modeText"
 
-        // 顯示目前點播播放速度設定
+        // 顯示目前點播播放速度與暫停/繼續按鈕
+        val vodPlayPauseBtn = view.findViewById<Button>(R.id.btn_vod_play_pause)
+        if (mainAct?.isCurrentPlaybackVod() == true) {
+            vodPlayPauseBtn?.visibility = View.VISIBLE
+            vodPlayPauseBtn?.text = if (mainAct.player.isPlaying) "⏸ 暫停點播" else "▶ 繼續點播"
+        } else {
+            vodPlayPauseBtn?.visibility = View.GONE
+        }
+
         val speedBtn = view.findViewById<Button>(R.id.btn_playback_speed)
         val speedLabel = VodPlaybackHelper.formatSpeedLabel(
             mainAct?.vodPlaybackSpeed ?: VodPlaybackHelper.DEFAULT_VOD_SPEED

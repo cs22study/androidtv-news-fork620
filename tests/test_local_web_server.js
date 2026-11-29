@@ -207,7 +207,7 @@ async function runMockServerTests() {
     if (req.method === 'GET' && pathname === '/api/channels/export') {
       const root = {
         appName: "新聞直播 Fork620",
-        version: "6.2.5",
+        version: "6.2.6",
         exportTimestamp: Date.now(),
         channelCount: mockChannels.length,
         channelList: mockChannels
@@ -340,7 +340,7 @@ async function runMockServerTests() {
 
     if (req.method === 'GET' && pathname === '/api/remote') {
       const key = url.searchParams.get('key');
-      const validKeys = ['up', 'down', 'left', 'right', 'ok', 'back', 'menu', 'vol_up', 'vol_down', 'aspect', 'speed', 'seek_back', 'seek_fwd'];
+      const validKeys = ['up', 'down', 'left', 'right', 'ok', 'back', 'menu', 'vol_up', 'vol_down', 'aspect', 'speed', 'seek_back', 'seek_fwd', 'play_pause'];
       if (validKeys.includes(key)) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok' }));
@@ -451,7 +451,7 @@ async function runMockServerTests() {
     assert.ok(res.headers.get('content-disposition').includes('news_channels_backup.json'));
     const data = await res.json();
     assert.strictEqual(data.appName, '新聞直播 Fork620');
-    assert.strictEqual(data.version, '6.2.5');
+    assert.strictEqual(data.version, '6.2.6');
     assert.ok(Array.isArray(data.channelList), 'channelList 必須為陣列');
     assert.ok(data.channelList.length >= 2, '備份頻道數應大於等於 2');
   });
@@ -546,7 +546,7 @@ async function runMockServerTests() {
     const gradlePath = path.join(__dirname, '..', 'app', 'build.gradle.kts');
     const gradleContent = fs.readFileSync(gradlePath, 'utf8');
     assert.ok(gradleContent.includes(`versionName = "${version}"`), 'build.gradle.kts 的 versionName 必須與 VERSION 一致');
-    assert.ok(gradleContent.includes('versionCode = 60250'), 'build.gradle.kts 的 versionCode 必須遞增至 60250');
+    assert.ok(gradleContent.includes('versionCode = 60260'), 'build.gradle.kts 的 versionCode 必須遞增至 60260');
   });
 
   // 測試 8: 金鑰完整性檢驗
@@ -744,6 +744,35 @@ async function runMockServerTests() {
     assert.strictEqual(speedRemote.status, 200);
     const seekRemote = await fetch(`http://localhost:${mockPort}/api/remote?key=seek_fwd`);
     assert.strictEqual(seekRemote.status, 200);
+  });
+
+  // 測試 20: v6.2.6 回饋 #1 & #2 - 點播暫停/繼續與左側選單「關於 APP」致謝與更新
+  it('v6.2.6 回饋 #1 & #2：VOD 暫停/繼續按鈕與左側選單關於 APP (致謝/檢查更新/手動更新)', () => {
+    const mainXml = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'res', 'layout', 'activity_main.xml'), 'utf8');
+    assert.ok(mainXml.includes('vodPlayPauseBtn') && mainXml.includes('onVodPlayPauseClick'), 'VOD 進度條必須包含暫停/繼續按鈕');
+
+    const menuXml = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'res', 'layout', 'fragment_menu.xml'), 'utf8');
+    assert.ok(menuXml.includes('btn_vod_play_pause') && menuXml.includes('btn_about_app'), '左側選單必須包含 VOD 暫停按鈕與關於 APP 按鈕');
+
+    const mainActCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'MainActivity.kt'), 'utf8');
+    assert.ok(mainActCode.includes('fun toggleVodPlayPause(') && mainActCode.includes('fun showAboutApp('), 'MainActivity 必須實作 toggleVodPlayPause 與 showAboutApp');
+    assert.ok(mainActCode.includes('anenasa') && mainActCode.includes('showManualUpdateDialog'), '關於 APP 必須包含原作者致謝與手動更新功能');
+  });
+
+  // 測試 21: v6.2.6 回饋 #3, #4 & #5 - 總表 RelativeLayout 修復、智慧分類與 Web 批次匯編/分類管理
+  it('v6.2.6 回饋 #3, #4, #5：總表顯示修復、智慧分類、批次匯編、原地排號與分類種類設定', () => {
+    const itemXml = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'res', 'layout', 'mylistview.xml'), 'utf8');
+    assert.ok(itemXml.includes('<RelativeLayout') && itemXml.includes('channelTitle'), 'mylistview.xml 必須採用 RelativeLayout 防止列表標題寬度壓縮隱形');
+
+    const listActCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'ChannelListActivity.kt'), 'utf8');
+    assert.ok(listActCode.includes('showManageChannelDialog(') && listActCode.includes('launchAddChannel('), 'ChannelListActivity 必須允許在各分類中調整與新增頻道');
+
+    const orderMgrCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'ChannelOrderManager.kt'), 'utf8');
+    assert.ok(orderMgrCode.includes('fun inferCategory(') && orderMgrCode.includes('fun moveChannelToRank('), 'ChannelOrderManager 必須實作智慧分類與定點排號順移');
+
+    const webServerCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'LocalWebServer.kt'), 'utf8');
+    assert.ok(webServerCode.includes('/api/categories') && webServerCode.includes('/api/channels/batch_update') && webServerCode.includes('/api/channels/auto_categorize'), 'LocalWebServer 必須提供分類種類管理、批次匯編與智慧分類 API');
+    assert.ok(webServerCode.includes('setBatchRank(') && webServerCode.includes('toggleBatchEditMode('), 'Web 後台必須提供批次匯編模式與原地排號順移');
   });
 
   await new Promise(resolve => server.close(resolve));

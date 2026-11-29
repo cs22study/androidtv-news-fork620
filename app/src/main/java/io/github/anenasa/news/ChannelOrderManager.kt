@@ -3,7 +3,7 @@ package io.github.anenasa.news
 import java.util.UUID
 
 /**
- * Pure Kotlin helper for channel ordering, UID tracking, category tags, and logo URL safety.
+ * Pure Kotlin helper for channel ordering, UID tracking, category tags, smart categorization, and logo URL safety.
  */
 object ChannelOrderManager {
     const val CATEGORY_ALL = "全部"
@@ -38,12 +38,41 @@ object ChannelOrderManager {
             .distinct()
     }
 
+    /**
+     * Infers a sensible default category from channel name/url when no explicit category is set.
+     */
+    fun inferCategory(name: String, url: String = ""): String {
+        val text = "$name $url".lowercase()
+        return when {
+            text.contains("財經") || text.contains("非凡") || text.contains("工商") ||
+                text.contains("商業") || text.contains("finance") || text.contains("money") -> CATEGORY_FINANCE
+
+            text.contains("livecam") || text.contains("live cam") || text.contains("路況") ||
+                text.contains("即時影像") || text.contains("機場") || text.contains("車站") ||
+                text.contains("風景") || text.contains("景點") || text.contains("合歡山") ||
+                text.contains("阿里山") || text.contains("日月潭") || text.contains("多良") ||
+                text.contains("武嶺") || text.contains("監視") -> CATEGORY_LIVECAM
+
+            text.contains("新聞") || text.contains("news") || text.contains("公視") ||
+                text.contains("華視") || text.contains("台視") || text.contains("中視") ||
+                text.contains("民視") || text.contains("tvbs") || text.contains("三立") ||
+                text.contains("東森") || text.contains("年代") || text.contains("壹電視") ||
+                text.contains("中天") || text.contains("鏡新聞") || text.contains("寰宇") ||
+                text.contains("ftv") || text.contains("pts") || text.contains("cts") -> CATEGORY_NEWS
+
+            else -> CATEGORY_GENERAL
+        }
+    }
+
     fun matchesCategory(channelCategory: String, targetCategory: String): Boolean {
         if (targetCategory.isBlank() || targetCategory == CATEGORY_ALL) return true
         return parseCategoryTags(channelCategory).any { it.equals(targetCategory, ignoreCase = true) }
     }
 
-    fun buildCategoryTabs(categories: Iterable<String>): List<String> {
+    fun buildCategoryTabs(
+        categories: Iterable<String>,
+        customCategories: Iterable<String> = emptyList()
+    ): List<String> {
         val result = ArrayList<String>()
         result.add(CATEGORY_ALL)
         val seen = HashSet<String>()
@@ -54,6 +83,12 @@ object ChannelOrderManager {
                 result.add(preset)
             }
         }
+        for (custom in customCategories) {
+            val trimmed = custom.trim()
+            if (trimmed.isNotEmpty() && seen.add(trimmed.lowercase())) {
+                result.add(trimmed)
+            }
+        }
         for (raw in categories) {
             for (tag in parseCategoryTags(raw)) {
                 if (seen.add(tag.lowercase())) {
@@ -62,6 +97,21 @@ object ChannelOrderManager {
             }
         }
         return result
+    }
+
+    fun renameCategoryInTags(rawCategory: String, oldName: String, newName: String): String {
+        val tags = parseCategoryTags(rawCategory)
+        if (tags.isEmpty()) return ""
+        val updated = tags.map { tag ->
+            if (tag.equals(oldName, ignoreCase = true)) newName.trim() else tag
+        }.filter { it.isNotEmpty() }.distinct()
+        return updated.joinToString(",")
+    }
+
+    fun removeCategoryFromTags(rawCategory: String, targetName: String): String {
+        val tags = parseCategoryTags(rawCategory)
+        if (tags.isEmpty()) return ""
+        return tags.filterNot { it.equals(targetName, ignoreCase = true) }.joinToString(",")
     }
 
     fun isSafeLogoSource(logo: String): Boolean {
@@ -145,6 +195,30 @@ object ChannelOrderManager {
         for (idx in newOrderIndices) {
             channels.add(snapshot[idx])
         }
+        return if (currentChannel != null) {
+            channels.indexOf(currentChannel).coerceAtLeast(0)
+        } else {
+            0
+        }
+    }
+
+    /**
+     * Moves one channel from [fromIndex] to [toIndex], shifting intervening channels automatically.
+     * Returns the updated index for [currentChannelIndex], or null if indices are out of bounds.
+     */
+    fun moveChannelToRank(
+        channels: MutableList<Channel>,
+        fromIndex: Int,
+        toIndex: Int,
+        currentChannelIndex: Int
+    ): Int? {
+        val size = channels.size
+        if (fromIndex !in 0 until size || toIndex !in 0 until size) return null
+        if (fromIndex == toIndex) return currentChannelIndex.coerceIn(0, (size - 1).coerceAtLeast(0))
+
+        val currentChannel = if (currentChannelIndex in 0 until size) channels[currentChannelIndex] else null
+        val moved = channels.removeAt(fromIndex)
+        channels.add(toIndex, moved)
         return if (currentChannel != null) {
             channels.indexOf(currentChannel).coerceAtLeast(0)
         } else {

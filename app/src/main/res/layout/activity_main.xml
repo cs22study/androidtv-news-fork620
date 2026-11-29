@@ -145,6 +145,21 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <Button
+                android:id="@+id/vodPlayPauseBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/menu_button"
+                android:clickable="true"
+                android:focusable="false"
+                android:onClick="onVodPlayPauseClick"
+                android:paddingHorizontal="12dp"
+                android:text="⏸ 暫停"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/vodActionBadge"
                 android:layout_width="wrap_content"
@@ -227,10 +242,11 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/vodHintText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="◀ 倒退 15 秒 · ▶ 快進 15 秒 · 按 OK 選單可調整點播速度 (0.5x ~ 2x)"
+            android:text="◀ 倒退 15 秒 · ▶ 快進 15 秒 · 按 OK 暫停/繼續播放 · 左側選單可調倍速"
             android:textColor="#94A3B8"
             android:textSize="12sp" />
     </LinearLayout>

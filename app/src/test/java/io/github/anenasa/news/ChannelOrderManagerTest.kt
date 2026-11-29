@@ -119,4 +119,44 @@ class ChannelOrderManagerTest {
         assertFalse(ch.hasFavoriteTag())
         assertEquals(listOf("新聞台"), ch.getCategoryTags())
     }
+
+    @Test
+    fun `inferCategory classifies news finance livecam and general channels`() {
+        assertEquals("新聞台", ChannelOrderManager.inferCategory("公視新聞台"))
+        assertEquals("財經台", ChannelOrderManager.inferCategory("非凡財經台"))
+        assertEquals("即時路況/景點 LiveCam", ChannelOrderManager.inferCategory("桃園機場即時影像"))
+        assertEquals("綜合台", ChannelOrderManager.inferCategory("流行音樂頻道"))
+    }
+
+    @Test
+    fun `moveChannelToRank shifts surrounding channels and tracks current playing index`() {
+        val list = mutableListOf(
+            makeChannel("CH0"),
+            makeChannel("CH1"),
+            makeChannel("CH2"),
+            makeChannel("CH3")
+        )
+        val newCurrent = ChannelOrderManager.moveChannelToRank(list, fromIndex = 3, toIndex = 1, currentChannelIndex = 2)
+        assertEquals(3, newCurrent)
+        assertEquals(listOf("CH0", "CH3", "CH1", "CH2"), list.map { it.name })
+    }
+
+    @Test
+    fun `renameCategoryInTags and removeCategoryFromTags preserve remaining tags`() {
+        assertEquals(
+            "運動台,自訂喜愛",
+            ChannelOrderManager.renameCategoryInTags("體育台,自訂喜愛", "體育台", "運動台")
+        )
+        assertEquals(
+            "新聞台",
+            ChannelOrderManager.removeCategoryFromTags("新聞台,體育台", "體育台")
+        )
+    }
+
+    @Test
+    fun `buildCategoryTabs preserves empty custom categories`() {
+        val tabs = ChannelOrderManager.buildCategoryTabs(emptyList(), listOf("音樂台", "體育台"))
+        assertTrue(tabs.contains("音樂台"))
+        assertTrue(tabs.contains("體育台"))
+    }
 }

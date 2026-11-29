@@ -60,8 +60,12 @@
 | `POST` | `/api/config` | 寫入新 `config.txt`，驗證格式並自動備份，通知電視熱重載 |
 | `GET` | `/api/cookies` | 讀取目前的 `cookies.txt` |
 | `POST` | `/api/cookies` | 寫入新的 `cookies.txt` 並即時更新 CookieJar |
+| `GET` | `/api/categories` | 取得所有預設、自訂與頻道使用中的分類清單 |
+| `POST` | `/api/categories` | 新增 (`add`)、重新命名 (`rename`) 或刪除 (`delete`) 自訂分類種類 |
+| `POST` | `/api/channels/auto_categorize` | 一鍵智慧自動分類尚未設定分類的頻道 |
+| `POST` | `/api/channels/batch_update` | 批次匯編更新多個頻道的序號、名稱、Logo、分類與隱藏狀態 |
 | `GET` | `/api/youtube/resolve?url={url}` | 自動判讀 YouTube 網址之影片/頻道名稱（Web 新增留空名稱時自動填入） |
-| `GET` | `/api/remote?key={key}` | 發送遙控器按鍵指令（新增 `speed` 點播倍速切換、`seek_back` / `seek_fwd` 15 秒快進倒退） |
+| `GET` | `/api/remote?key={key}` | 發送遙控器按鍵指令（新增 `play_pause` 點播暫停/繼續、`speed` 倍速切換、`seek_back` / `seek_fwd` 15 秒快進倒退） |
 
 ---
 

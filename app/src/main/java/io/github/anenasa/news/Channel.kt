@@ -132,12 +132,16 @@ class Channel(
             customCategory = category
         }
 
+    fun effectiveCategory(): String {
+        return category.ifBlank { ChannelOrderManager.inferCategory(name, url) }
+    }
+
     fun getCategoryTags(): List<String> {
-        return ChannelOrderManager.parseCategoryTags(category)
+        return ChannelOrderManager.parseCategoryTags(effectiveCategory())
     }
 
     fun matchesCategory(targetCategory: String): Boolean {
-        return ChannelOrderManager.matchesCategory(category, targetCategory)
+        return ChannelOrderManager.matchesCategory(effectiveCategory(), targetCategory)
     }
 
     fun hasFavoriteTag(): Boolean {
@@ -145,7 +149,7 @@ class Channel(
     }
 
     fun toggleFavoriteTag(): Boolean {
-        val tags = getCategoryTags().toMutableList()
+        val tags = ChannelOrderManager.parseCategoryTags(effectiveCategory()).toMutableList()
         val existed = tags.removeAll { it.equals(ChannelOrderManager.CATEGORY_FAVORITE, ignoreCase = true) }
         if (!existed) {
             tags.add(ChannelOrderManager.CATEGORY_FAVORITE)

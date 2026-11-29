@@ -42,6 +42,15 @@ object LocalWebServer {
     private var webListener: WebListener? = null
     private var appContext: Context? = null
 
+    data class BatchChannelEdit(
+        val index: Int,
+        val rank: Int,
+        val name: String,
+        val logo: String,
+        val category: String,
+        val isHidden: Boolean
+    )
+
     interface WebListener {
         fun onConfigUpdated()
         fun onCookiesUpdated()
@@ -50,6 +59,7 @@ object LocalWebServer {
         fun onToggleAspectRatio() {}
         fun onCyclePlaybackSpeed() {}
         fun onVodSeek(deltaMs: Long) {}
+        fun onTogglePlayPause() {}
         fun onChannelAdd(
             name: String,
             url: String,
@@ -69,8 +79,13 @@ object LocalWebServer {
             header: String,
             isWebView: Boolean,
             logo: String,
-            category: String
+            category: String,
+            newIndex: Int? = null
         ): Boolean = false
+        fun onBatchUpdateChannels(updates: List<BatchChannelEdit>): Boolean = false
+        fun onAutoCategorizeChannels(): Int = 0
+        fun onManageCategory(action: String, name: String, newName: String = ""): Boolean = false
+        fun getCustomCategories(): List<String> = emptyList()
         fun onToggleFavorite(index: Int): Boolean? = null
         fun onReorderChannels(orderIndices: List<Int>): Boolean = false
         fun onToggleHidden(index: Int)
@@ -267,7 +282,7 @@ object LocalWebServer {
                         put("status", "ok")
                         put("ip", localIp)
                         put("port", activePort)
-                        put("version", "6.2.5")
+                        put("version", "6.2.6")
                         put("channelCount", channelCount)
                         put("currentChannelIndex", currentIdx)
                     }
@@ -288,7 +303,8 @@ object LocalWebServer {
                             put("volume", ch.volume)
                             put("header", ch.header)
                             put("logo", ch.logo)
-                            put("category", ch.category)
+                            put("category", ch.effectiveCategory())
+                            put("rawCategory", ch.category)
                             put("isHidden", ch.isHidden)
                             put("isWebView", ch.isWebView)
                         }
@@ -311,7 +327,8 @@ object LocalWebServer {
                             put("volume", ch.volume)
                             put("header", ch.header)
                             put("logo", ch.logo)
-                            put("category", ch.category)
+                            put("category", ch.effectiveCategory())
+                            put("rawCategory", ch.category)
                             put("isHidden", ch.isHidden)
                             put("isWebView", ch.isWebView)
                         }
@@ -319,7 +336,7 @@ object LocalWebServer {
                     }
                     val root = JSONObject().apply {
                         put("appName", "新聞直播 Fork620")
-                        put("version", "6.2.5")
+                        put("version", "6.2.6")
                         put("exportTimestamp", System.currentTimeMillis())
                         put("channelCount", channels.size)
                         put("channelList", array)
@@ -568,7 +585,89 @@ object LocalWebServer {
                     sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
                 }
 
-                // 編輯更新單一頻道資訊 (名稱、網址、Logo、分類等)
+                // 取得目前所有分類種類 (預設 + 自訂 + 頻道使用中之標籤)
+                method == "GET" && path == "/api/categories" -> {
+                    val channels = webListener?.getChannelList() ?: emptyList()
+                    val customCats = webListener?.getCustomCategories() ?: emptyList()
+                    val allCats = ChannelOrderManager.buildCategoryTabs(
+                        channels.map { it.effectiveCategory() },
+                        customCats
+                    ).filter { it != ChannelOrderManager.CATEGORY_ALL }
+                    val resp = JSONObject().apply {
+                        put("status", "ok")
+                        put("presetCategories", JSONArray(ChannelOrderManager.PRESET_CATEGORIES))
+                        put("customCategories", JSONArray(customCats))
+                        put("categories", JSONArray(allCats))
+                    }
+                    sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                }
+
+                // 新增 / 重新命名 / 刪除分類種類
+                method == "POST" && path == "/api/categories" -> {
+                    val obj = JSONObject(body)
+                    val action = obj.optString("action", "").trim()
+                    val name = obj.optString("name", "").trim()
+                    val newName = obj.optString("newName", "").trim()
+                    val ok = webListener?.onManageCategory(action, name, newName) ?: false
+                    if (ok) {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("message", "分類設定已更新並同步至電視！")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    } else {
+                        sendError(socket, 400, "分類操作失敗（名稱空白、重複或無效動作）")
+                    }
+                }
+
+                // 智慧自動分類未設定分類的頻道
+                method == "POST" && path == "/api/channels/auto_categorize" -> {
+                    val count = webListener?.onAutoCategorizeChannels() ?: 0
+                    val resp = JSONObject().apply {
+                        put("status", "ok")
+                        put("count", count)
+                        put("message", "已完成 $count 個頻道的智慧分類！")
+                    }
+                    sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                }
+
+                // 批次匯編更新頻道名稱、Logo、分類、隱藏與排序
+                method == "POST" && path == "/api/channels/batch_update" -> {
+                    val obj = JSONObject(body)
+                    val arr = obj.optJSONArray("channels")
+                    if (arr == null || arr.length() == 0) {
+                        sendError(socket, 400, "缺少 channels 陣列")
+                        return
+                    }
+                    val edits = ArrayList<BatchChannelEdit>(arr.length())
+                    for (i in 0 until arr.length()) {
+                        val item = arr.getJSONObject(i)
+                        val rawLogo = item.optString("logo", "").trim()
+                        val safeLogo = if (ChannelOrderManager.isSafeLogoSource(rawLogo)) rawLogo else ""
+                        edits.add(
+                            BatchChannelEdit(
+                                index = item.getInt("index"),
+                                rank = item.optInt("rank", i),
+                                name = item.optString("name", "").trim(),
+                                logo = safeLogo,
+                                category = item.optString("category", "").trim(),
+                                isHidden = item.optBoolean("isHidden", false)
+                            )
+                        )
+                    }
+                    val ok = webListener?.onBatchUpdateChannels(edits) ?: false
+                    if (ok) {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("message", "已批次儲存 ${edits.size} 個頻道設定與排序！")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    } else {
+                        sendError(socket, 400, "批次儲存失敗")
+                    }
+                }
+
+                // 編輯更新單一頻道資訊 (名稱、網址、Logo、分類、目標排序位置等)
                 method == "POST" && path == "/api/channel/update" -> {
                     val obj = JSONObject(body)
                     val index = obj.optInt("index", -1)
@@ -580,6 +679,9 @@ object LocalWebServer {
                     val isWebView = obj.optBoolean("isWebView", false)
                     val logo = obj.optString("logo", "").trim()
                     val category = obj.optString("category", "").trim()
+                    val newIndex = if (obj.has("newIndex") && !obj.isNull("newIndex")) {
+                        obj.optInt("newIndex", -1).takeIf { it >= 0 }
+                    } else null
 
                     if (index < 0 || name.isEmpty() || url.isEmpty()) {
                         sendError(socket, 400, "頻道編號、名稱與網址不可為空")
@@ -590,7 +692,7 @@ object LocalWebServer {
                         return
                     }
 
-                    val ok = webListener?.onChannelUpdate(index, name, url, format, volume, header, isWebView, logo, category) ?: false
+                    val ok = webListener?.onChannelUpdate(index, name, url, format, volume, header, isWebView, logo, category, newIndex) ?: false
                     if (ok) {
                         val resp = JSONObject().apply {
                             put("status", "ok")
@@ -691,6 +793,11 @@ object LocalWebServer {
                     if (key == "seek_fwd") {
                         webListener?.onVodSeek(VodPlaybackHelper.SEEK_STEP_MS)
                         sendResponse(socket, 200, "application/json", """{"status":"ok","message":"快進 15 秒"}""".toByteArray())
+                        return
+                    }
+                    if (key == "play_pause") {
+                        webListener?.onTogglePlayPause()
+                        sendResponse(socket, 200, "application/json", """{"status":"ok","message":"已切換暫停/繼續播放"}""".toByteArray())
                         return
                     }
                     val keyCode = when (key) {
@@ -978,7 +1085,7 @@ object LocalWebServer {
         <div>
           <label>頻道分類標籤 (選填，多分類以逗號分隔)</label>
           <input type="text" id="addCategory" placeholder="例如：新聞台,自訂喜愛" style="margin-bottom:6px;">
-          <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
+          <div id="addCategoryChips" style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
             <span class="quick-chip" onclick="toggleCategoryInput('addCategory','新聞台')">新聞台</span>
             <span class="quick-chip" onclick="toggleCategoryInput('addCategory','財經台')">財經台</span>
             <span class="quick-chip" onclick="toggleCategoryInput('addCategory','綜合台')">綜合台</span>
@@ -1015,10 +1122,35 @@ object LocalWebServer {
       <button class="btn btn-accent" onclick="addNewChannel()">🚀 新增頻道並推播至電視</button>
     </div>
 
+    <!-- 🏷️ 分類群組種類設定區 (支援新增/重新命名/刪除分類與智慧分類) -->
+    <div class="card" id="categoryManagerCard">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <h2 style="margin-bottom:0;">🏷️ 分類群組種類管理</h2>
+        <button class="btn btn-sm" style="background:#0284c7; width:auto;" onclick="autoCategorizeChannels()">✨ 智慧自動分類未分類頻道</button>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+        <input type="text" id="newCategoryNameInput" placeholder="輸入新分類名稱 (例如：體育台、音樂台)" style="flex:1; min-width:200px; margin-bottom:0;">
+        <button class="btn btn-sm btn-accent" style="width:auto;" onclick="addCustomCategory()">➕ 新增分類種類</button>
+      </div>
+      <div id="categoryManagerList" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+    </div>
+
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
         <h2 style="margin-bottom:0;">📋 電視目前頻道總表 (<span id="channelCount">0</span> 台)</h2>
-        <span style="font-size:0.78rem; color:#93c5fd;">💡 拖曳左側 ☰ 把手或點 ▲▼ 可重排順序（前 5 台 0~4 開機秒播）</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn btn-sm" id="btnToggleBatchEdit" style="background:#6366f1; width:auto;" onclick="toggleBatchEditMode()">📝 批次匯編頻道與分類</button>
+        </div>
+      </div>
+      <div style="font-size:0.78rem; color:#93c5fd; margin-bottom:10px;">
+        💡 拖曳左側 ☰ 把手、點 ▲▼、或直接調整排序號（前 5 台 0~4 開機秒播）；調整排序時畫面鎖定該頻道不跳位！
+      </div>
+      <div id="batchEditToolbar" style="display:none; background:#1e293b; border:1px solid #3b82f6; border-radius:8px; padding:10px 12px; margin-bottom:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:0.85rem; color:#e2e8f0;">📝 <strong>批次匯編模式</strong>：更改序號時該列會留在原位、其他頻道自動順移，改完請按儲存！</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-sm btn-accent" onclick="saveBatchEdits()">💾 一次儲存全部匯編與排序</button>
+          <button class="btn btn-sm" style="background:#475569;" onclick="toggleBatchEditMode()">取消</button>
+        </div>
       </div>
       <div id="webCategoryTabs" class="cat-tabs"></div>
       <div id="channelListContainer">載入中...</div>
@@ -1090,10 +1222,13 @@ object LocalWebServer {
         <div class="remote-btn" onclick="sendKey('ch_down')">🔽 下一台</div>
       </div>
 
-      <div class="remote-grid">
+      <div class="remote-grid" style="margin-bottom:16px;">
         <div class="remote-btn" onclick="sendKey('seek_back')">⏪ -15秒</div>
-        <div class="remote-btn" style="background:#b45309; color:#fff;" onclick="sendKey('speed')">⚡ 倍速切換</div>
+        <div class="remote-btn" style="background:#059669; color:#fff;" onclick="sendKey('play_pause')">⏯ 暫停/繼續</div>
         <div class="remote-btn" onclick="sendKey('seek_fwd')">⏩ +15秒</div>
+      </div>
+      <div class="remote-grid">
+        <div class="remote-btn" style="grid-column: span 3; background:#b45309; color:#fff;" onclick="sendKey('speed')">⚡ 點播倍速切換 (0.5x ~ 2x)</div>
       </div>
     </div>
   </div>
@@ -1105,6 +1240,12 @@ object LocalWebServer {
     <input type="hidden" id="editIndex">
     <label>頻道名稱</label>
     <input type="text" id="editName">
+    <label>目標排序號 (0 ~ <span id="editMaxRank">0</span>，修改後其他頻道自動上下順移)</label>
+    <div style="display:flex; gap:6px; align-items:center; margin-bottom:14px;">
+      <button type="button" class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" onclick="stepEditRank(-1)">-1 往前</button>
+      <input type="number" id="editNewIndex" min="0" style="margin-bottom:0; text-align:center; width:90px;">
+      <button type="button" class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" onclick="stepEditRank(1)">+1 往後</button>
+    </div>
     <label>串流網址</label>
     <input type="url" id="editUrl">
     <label>台標 Logo (URL 或 res:news 等本地圖示)</label>
@@ -1119,7 +1260,7 @@ object LocalWebServer {
     </div>
     <label>頻道分類標籤 (多標籤以逗號分隔)</label>
     <input type="text" id="editCategory" style="margin-bottom:6px;">
-    <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
+    <div id="editCategoryChips" style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:14px;">
       <span class="quick-chip" onclick="toggleCategoryInput('editCategory','新聞台')">新聞台</span>
       <span class="quick-chip" onclick="toggleCategoryInput('editCategory','財經台')">財經台</span>
       <span class="quick-chip" onclick="toggleCategoryInput('editCategory','綜合台')">綜合台</span>
@@ -1206,9 +1347,13 @@ object LocalWebServer {
   }
 
   let allChannels = [];
+  let allCategoryNames = ['新聞台', '財經台', '綜合台', '即時路況/景點 LiveCam', '自訂喜愛'];
+  let presetCategoryNames = ['新聞台', '財經台', '綜合台', '即時路況/景點 LiveCam', '自訂喜愛'];
   let selectedCategory = '全部';
   let dragSourceIndex = null;
   let touchDragIndex = null;
+  let batchEditMode = false;
+  let batchDrafts = [];
 
   function loadYouTubeHistory() {
     fetch('/api/youtube/history')
@@ -1302,11 +1447,121 @@ object LocalWebServer {
     return '<div class="ch-logo-box">' + firstChar + '</div>';
   }
 
+  function loadCategories() {
+    fetch('/api/categories')
+      .then(r => r.json())
+      .then(data => {
+        if (data && Array.isArray(data.categories)) {
+          allCategoryNames = data.categories;
+        }
+        if (data && Array.isArray(data.presetCategories)) {
+          presetCategoryNames = data.presetCategories;
+        }
+        renderCategoryManager();
+        renderQuickCategoryChips('addCategoryChips', 'addCategory');
+        renderQuickCategoryChips('editCategoryChips', 'editCategory');
+        renderCategoryTabs();
+      })
+      .catch(e => console.error('Load categories error', e));
+  }
+
+  function renderQuickCategoryChips(containerId, inputId) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    let html = '';
+    allCategoryNames.forEach(cat => {
+      html += '<span class="quick-chip" data-cat="' + escapeHtml(cat) + '" onclick="toggleCategoryInput(\'' + inputId + '\', this.getAttribute(\'data-cat\'))">' + escapeHtml(cat) + '</span>';
+    });
+    el.innerHTML = html;
+  }
+
+  function renderCategoryManager() {
+    const el = document.getElementById('categoryManagerList');
+    if (!el) return;
+    let html = '';
+    allCategoryNames.forEach(cat => {
+      const isPreset = presetCategoryNames.some(p => p.toLowerCase() === cat.toLowerCase());
+      const count = allChannels.filter(ch => parseCategoryTags(ch.category).some(t => t.toLowerCase() === cat.toLowerCase())).length;
+      html += '<span style="display:inline-flex; align-items:center; gap:6px; background:#0f172a; border:1px solid #334155; padding:4px 10px; border-radius:9999px; font-size:0.82rem;">' +
+        '<span>' + escapeHtml(cat) + ' (' + count + ')</span>';
+      if (!isPreset) {
+        html += '<span style="cursor:pointer; color:#60a5fa;" title="重新命名" data-cat="' + escapeHtml(cat) + '" onclick="renameCustomCategory(this.getAttribute(\'data-cat\'))">✏️</span>' +
+          '<span style="cursor:pointer; color:#f87171;" title="刪除分類" data-cat="' + escapeHtml(cat) + '" onclick="deleteCustomCategory(this.getAttribute(\'data-cat\'))">✕</span>';
+      }
+      html += '</span>';
+    });
+    el.innerHTML = html;
+  }
+
+  function addCustomCategory() {
+    const input = document.getElementById('newCategoryNameInput');
+    const name = input.value.trim();
+    if (!name) {
+      alert('請輸入分類名稱');
+      return;
+    }
+    fetch('/api/categories', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'add', name: name })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        input.value = '';
+        showToast(data.message || '分類已新增');
+        loadCategories();
+      } else {
+        alert(data.message || '新增分類失敗');
+      }
+    })
+    .catch(e => showToast('新增分類失敗: ' + e));
+  }
+
+  function renameCustomCategory(oldName) {
+    const newName = prompt('請輸入「' + oldName + '」的新名稱：', oldName);
+    if (!newName || !newName.trim() || newName.trim() === oldName) return;
+    fetch('/api/categories', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'rename', name: oldName, newName: newName.trim() })
+    })
+    .then(r => r.json())
+    .then(data => {
+      showToast(data.message || '分類已更名');
+      if (selectedCategory === oldName) selectedCategory = newName.trim();
+      loadChannels();
+    })
+    .catch(e => showToast('更名失敗: ' + e));
+  }
+
+  function deleteCustomCategory(name) {
+    if (!confirm('確定要刪除自訂分類「' + name + '」嗎？（不會刪除頻道本身）')) return;
+    fetch('/api/categories', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'delete', name: name })
+    })
+    .then(r => r.json())
+    .then(data => {
+      showToast(data.message || '分類已移除');
+      if (selectedCategory === name) selectedCategory = '全部';
+      loadChannels();
+    })
+    .catch(e => showToast('刪除失敗: ' + e));
+  }
+
+  function autoCategorizeChannels() {
+    fetch('/api/channels/auto_categorize', { method: 'POST', body: '{}' })
+      .then(r => r.json())
+      .then(data => {
+        showToast(data.message || '智慧分類完成');
+        loadChannels();
+      })
+      .catch(e => showToast('智慧分類失敗: ' + e));
+  }
+
   function renderCategoryTabs() {
     const tabsEl = document.getElementById('webCategoryTabs');
     if (!tabsEl) return;
-    const presets = ['全部', '新聞台', '財經台', '綜合台', '即時路況/景點 LiveCam', '自訂喜愛'];
-    const allTags = [...presets];
+    const allTags = ['全部', ...allCategoryNames];
     allChannels.forEach(ch => {
       parseCategoryTags(ch.category).forEach(tag => {
         if (!allTags.some(t => t.toLowerCase() === tag.toLowerCase())) {
@@ -1332,22 +1587,166 @@ object LocalWebServer {
     renderChannelList();
   }
 
-  function loadChannels() {
+  function loadChannels(anchorUid, anchorTop) {
     fetch('/api/channels')
       .then(r => r.json())
       .then(channels => {
         allChannels = channels || [];
         document.getElementById('channelCount').innerText = allChannels.length;
-        renderCategoryTabs();
+        loadCategories();
         renderChannelList();
+        if (anchorUid) {
+          const anchoredEl = document.querySelector('#channelListContainer .channel-item[data-uid="' + CSS.escape(anchorUid) + '"]');
+          if (anchoredEl) {
+            if (typeof anchorTop === 'number') {
+              const newTop = anchoredEl.getBoundingClientRect().top;
+              window.scrollBy(0, newTop - anchorTop);
+            }
+            anchoredEl.style.background = '#1e3a8a';
+            setTimeout(() => { anchoredEl.style.background = ''; }, 900);
+          }
+        }
       })
       .catch(e => {
         document.getElementById('channelListContainer').innerText = '載入頻道失敗: ' + e;
       });
   }
 
+  function toggleBatchEditMode() {
+    batchEditMode = !batchEditMode;
+    const toolbar = document.getElementById('batchEditToolbar');
+    const btn = document.getElementById('btnToggleBatchEdit');
+    if (batchEditMode) {
+      batchDrafts = allChannels.map((ch, idx) => ({
+        index: ch.index,
+        uid: ch.uid || ('idx:' + ch.index),
+        rank: idx,
+        name: ch.name || '',
+        logo: ch.logo || '',
+        category: ch.category || '',
+        isHidden: !!ch.isHidden,
+        url: ch.url || ''
+      }));
+      toolbar.style.display = 'flex';
+      btn.innerText = '✖ 結束批次匯編';
+      btn.style.background = '#475569';
+    } else {
+      toolbar.style.display = 'none';
+      btn.innerText = '📝 批次匯編頻道與分類';
+      btn.style.background = '#6366f1';
+    }
+    renderChannelList();
+  }
+
+  function stepBatchRank(uid, delta) {
+    const target = batchDrafts.find(d => d.uid === uid);
+    if (!target) return;
+    setBatchRank(uid, target.rank + delta);
+  }
+
+  function setBatchRank(uid, rawRank) {
+    const n = batchDrafts.length;
+    const target = batchDrafts.find(d => d.uid === uid);
+    if (!target || n === 0) return;
+    const newRank = Math.max(0, Math.min(n - 1, parseInt(rawRank, 10) || 0));
+    const oldRank = target.rank;
+    if (newRank === oldRank) {
+      renderChannelList();
+      return;
+    }
+    // 該頻道畫面位置不動，只變動目標排序號，其餘頻道自動上下順移
+    batchDrafts.forEach(d => {
+      if (d.uid === uid) {
+        d.rank = newRank;
+      } else if (newRank < oldRank && d.rank >= newRank && d.rank < oldRank) {
+        d.rank += 1;
+      } else if (newRank > oldRank && d.rank > oldRank && d.rank <= newRank) {
+        d.rank -= 1;
+      }
+    });
+    renderChannelList();
+  }
+
+  function toggleBatchDraftCategory(uid, cat) {
+    const d = batchDrafts.find(item => item.uid === uid);
+    if (!d) return;
+    const tags = parseCategoryTags(d.category);
+    const idx = tags.findIndex(t => t.toLowerCase() === cat.toLowerCase());
+    if (idx >= 0) tags.splice(idx, 1);
+    else tags.push(cat);
+    d.category = tags.join(',');
+    renderChannelList();
+  }
+
+  function saveBatchEdits() {
+    const payload = batchDrafts.map(d => ({
+      index: d.index,
+      rank: d.rank,
+      name: d.name.trim(),
+      logo: d.logo.trim(),
+      category: d.category.trim(),
+      isHidden: !!d.isHidden
+    }));
+    fetch('/api/channels/batch_update', {
+      method: 'POST',
+      body: JSON.stringify({ channels: payload })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        showToast(data.message || '批次匯編儲存成功！');
+        batchEditMode = false;
+        document.getElementById('batchEditToolbar').style.display = 'none';
+        document.getElementById('btnToggleBatchEdit').innerText = '📝 批次匯編頻道與分類';
+        document.getElementById('btnToggleBatchEdit').style.background = '#6366f1';
+        loadChannels();
+      } else {
+        alert('儲存失敗: ' + (data.message || '未知錯誤'));
+      }
+    })
+    .catch(e => showToast('儲存失敗: ' + e));
+  }
+
   function renderChannelList() {
     const c = document.getElementById('channelListContainer');
+    if (batchEditMode) {
+      const visibleDrafts = batchDrafts.filter(d => {
+        if (selectedCategory === '全部') return true;
+        return parseCategoryTags(d.category).some(t => t.toLowerCase() === selectedCategory.toLowerCase());
+      });
+      if (visibleDrafts.length === 0) {
+        c.innerHTML = '<div style="color:var(--text-sub); text-align:center; padding:20px;">此分類尚無頻道資料</div>';
+        return;
+      }
+      let bHtml = '';
+      visibleDrafts.forEach(d => {
+        const uidAttr = escapeHtml(d.uid);
+        let catChips = '';
+        allCategoryNames.forEach(cat => {
+          const active = parseCategoryTags(d.category).some(t => t.toLowerCase() === cat.toLowerCase());
+          catChips += '<span class="quick-chip" style="' + (active ? 'background:#2563eb; color:#fff; border-color:#60a5fa;' : '') + '" data-uid="' + uidAttr + '" data-cat="' + escapeHtml(cat) + '" onclick="toggleBatchDraftCategory(this.getAttribute(\'data-uid\'), this.getAttribute(\'data-cat\'))">' + escapeHtml(cat) + '</span> ';
+        });
+        bHtml +=
+          '<div class="channel-item" style="flex-direction:column; align-items:stretch; background:#0f172a; border:1px solid #232f48; margin-bottom:10px;" data-uid="' + uidAttr + '">' +
+            '<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">' +
+              '<span style="font-size:0.8rem; color:#93c5fd; font-weight:bold;">序號</span>' +
+              '<button type="button" class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" data-uid="' + uidAttr + '" onclick="stepBatchRank(this.getAttribute(\'data-uid\'), -1)">-1</button>' +
+              '<input type="number" min="0" max="' + (batchDrafts.length - 1) + '" value="' + d.rank + '" style="width:72px; margin-bottom:0; text-align:center; padding:6px;" data-uid="' + uidAttr + '" onchange="setBatchRank(this.getAttribute(\'data-uid\'), this.value)">' +
+              '<button type="button" class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" data-uid="' + uidAttr + '" onclick="stepBatchRank(this.getAttribute(\'data-uid\'), 1)">+1</button>' +
+              '<input type="text" value="' + escapeHtml(d.name) + '" placeholder="頻道名稱" style="flex:1; min-width:160px; margin-bottom:0; padding:7px 10px;" data-uid="' + uidAttr + '" oninput="const x=batchDrafts.find(i=>i.uid===this.getAttribute(\'data-uid\')); if(x) x.name=this.value;">' +
+              '<label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:0.8rem; cursor:pointer;"><input type="checkbox" ' + (d.isHidden ? 'checked' : '') + ' data-uid="' + uidAttr + '" onchange="const x=batchDrafts.find(i=>i.uid===this.getAttribute(\'data-uid\')); if(x) x.isHidden=this.checked;"> 隱藏</label>' +
+            '</div>' +
+            '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">' +
+              '<input type="text" value="' + escapeHtml(d.category) + '" placeholder="分類標籤(逗號分隔)" style="flex:1; min-width:160px; margin-bottom:0; padding:6px 10px; font-size:0.85rem;" data-uid="' + uidAttr + '" oninput="const x=batchDrafts.find(i=>i.uid===this.getAttribute(\'data-uid\')); if(x) x.category=this.value;">' +
+              '<input type="text" value="' + escapeHtml(d.logo) + '" placeholder="台標 Logo URL 或 res:news" style="flex:1; min-width:160px; margin-bottom:0; padding:6px 10px; font-size:0.85rem;" data-uid="' + uidAttr + '" oninput="const x=batchDrafts.find(i=>i.uid===this.getAttribute(\'data-uid\')); if(x) x.logo=this.value;">' +
+            '</div>' +
+            '<div style="display:flex; gap:5px; flex-wrap:wrap;">' + catChips + '</div>' +
+          '</div>';
+      });
+      c.innerHTML = bHtml;
+      return;
+    }
+
     const visible = allChannels.filter(ch => {
       if (selectedCategory === '全部') return true;
       return parseCategoryTags(ch.category).some(t => t.toLowerCase() === selectedCategory.toLowerCase());
@@ -1362,6 +1761,7 @@ object LocalWebServer {
     visible.forEach(ch => {
       const safeName = escapeHtml(ch.name);
       const safeUrl = escapeHtml(ch.url);
+      const uidAttr = escapeHtml(ch.uid || ('idx:' + ch.index));
       const hiddenTag = ch.isHidden ? '<span style="color:#ef4444; font-size:0.75rem;">(隱藏中)</span>' : '';
       const pinTag = ch.index < 5 ? '<span class="pin-badge">⭐ 前5快播</span>' : '';
       const tags = parseCategoryTags(ch.category);
@@ -1370,7 +1770,7 @@ object LocalWebServer {
       const logoHtml = buildLogoHtml(ch);
 
       html +=
-        '<div class="channel-item" draggable="true" data-index="' + ch.index + '">' +
+        '<div class="channel-item" draggable="true" data-index="' + ch.index + '" data-uid="' + uidAttr + '">' +
           '<div class="channel-main">' +
             '<span class="drag-handle" title="按住拖曳調整順序">☰</span>' +
             logoHtml +
@@ -1381,8 +1781,8 @@ object LocalWebServer {
             '</div>' +
           '</div>' +
           '<div class="channel-actions">' +
-            '<button class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" title="上移" onclick="moveChannel(' + ch.index + ', -1)">▲</button>' +
-            '<button class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" title="下移" onclick="moveChannel(' + ch.index + ', 1)">▼</button>' +
+            '<button class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" title="上移(畫面鎖定本台)" onclick="moveChannel(' + ch.index + ', -1)">▲</button>' +
+            '<button class="btn btn-sm" style="background:#1e293b; border:1px solid #334155;" title="下移(畫面鎖定本台)" onclick="moveChannel(' + ch.index + ', 1)">▼</button>' +
             '<button class="btn btn-sm" style="background:' + (isFav ? '#b45309' : '#334155') + ';" title="喜愛標籤" onclick="toggleFavorite(' + ch.index + ')">' + (isFav ? '⭐' : '☆') + '</button>' +
             '<button class="btn btn-sm" style="background:#0284c7;" onclick="openEditModal(' + ch.index + ')">✏️ 編輯</button>' +
             '<button class="btn btn-sm btn-accent" onclick="playChannel(' + ch.index + ')">▶ 播放</button>' +
@@ -1467,6 +1867,11 @@ object LocalWebServer {
 
   function reorderChannels(fromIndex, toIndex) {
     if (fromIndex < 0 || toIndex < 0 || fromIndex >= allChannels.length || toIndex >= allChannels.length) return;
+    const movedCh = allChannels[fromIndex];
+    const anchorUid = movedCh ? (movedCh.uid || ('idx:' + movedCh.index)) : null;
+    const rowEl = anchorUid ? document.querySelector('#channelListContainer .channel-item[data-uid="' + CSS.escape(anchorUid) + '"]') : null;
+    const anchorTop = rowEl ? rowEl.getBoundingClientRect().top : null;
+
     const order = allChannels.map(ch => ch.index);
     const [moved] = order.splice(fromIndex, 1);
     order.splice(toIndex, 0, moved);
@@ -1479,7 +1884,7 @@ object LocalWebServer {
     .then(data => {
       if (data.status === 'ok') {
         showToast(data.message || '順序已更新！');
-        loadChannels();
+        loadChannels(anchorUid, anchorTop);
       } else {
         showToast('排序失敗: ' + (data.message || '未知錯誤'));
       }
@@ -1504,6 +1909,9 @@ object LocalWebServer {
     const ch = allChannels.find(item => item.index === index);
     if (!ch) return;
     document.getElementById('editIndex').value = ch.index;
+    document.getElementById('editNewIndex').value = ch.index;
+    document.getElementById('editNewIndex').max = Math.max(0, allChannels.length - 1);
+    document.getElementById('editMaxRank').innerText = Math.max(0, allChannels.length - 1);
     document.getElementById('editChannelNumLabel').innerText = 'CH ' + ch.index;
     document.getElementById('editName').value = ch.name || '';
     document.getElementById('editUrl').value = ch.url || '';
@@ -1512,7 +1920,15 @@ object LocalWebServer {
     document.getElementById('editFormat').value = ch.format || '';
     document.getElementById('editVolume').value = ch.volume !== undefined ? ch.volume : '';
     document.getElementById('editHeader').value = ch.header || '';
+    renderQuickCategoryChips('editCategoryChips', 'editCategory');
     document.getElementById('editChannelModal').classList.add('open');
+  }
+
+  function stepEditRank(delta) {
+    const el = document.getElementById('editNewIndex');
+    const maxRank = Math.max(0, allChannels.length - 1);
+    const cur = parseInt(el.value, 10) || 0;
+    el.value = Math.max(0, Math.min(maxRank, cur + delta));
   }
 
   function closeEditModal() {
@@ -1521,6 +1937,8 @@ object LocalWebServer {
 
   function saveChannelEdit() {
     const index = parseInt(document.getElementById('editIndex').value, 10);
+    const newIndexRaw = parseInt(document.getElementById('editNewIndex').value, 10);
+    const newIndex = isNaN(newIndexRaw) ? index : Math.max(0, Math.min(allChannels.length - 1, newIndexRaw));
     const name = document.getElementById('editName').value.trim();
     const url = document.getElementById('editUrl').value.trim();
     const logo = document.getElementById('editLogo').value.trim();
@@ -1534,16 +1952,19 @@ object LocalWebServer {
       return;
     }
 
+    const ch = allChannels.find(item => item.index === index);
+    const anchorUid = ch ? (ch.uid || ('idx:' + ch.index)) : null;
+
     fetch('/api/channel/update', {
       method: 'POST',
-      body: JSON.stringify({ index, name, url, logo, category, format, volume, header })
+      body: JSON.stringify({ index, newIndex, name, url, logo, category, format, volume, header })
     })
     .then(r => r.json())
     .then(data => {
       if (data.status === 'ok') {
         showToast(data.message || '更新成功！');
         closeEditModal();
-        loadChannels();
+        loadChannels(anchorUid);
       } else {
         alert('更新失敗: ' + (data.message || '未知錯誤'));
       }

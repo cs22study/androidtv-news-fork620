@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/channelItemRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -8,16 +8,16 @@
     android:descendantFocusability="blocksDescendants"
     android:duplicateParentState="true"
     android:focusable="false"
-    android:gravity="center_vertical"
-    android:minHeight="56dp"
-    android:orientation="horizontal"
+    android:minHeight="60dp"
     android:paddingHorizontal="14dp"
-    android:paddingVertical="8dp">
+    android:paddingVertical="10dp">
 
     <TextView
         android:id="@+id/channelFocusArrow"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_alignParentStart="true"
+        android:layout_centerVertical="true"
         android:layout_marginEnd="8dp"
         android:clickable="false"
         android:focusable="false"
@@ -31,16 +31,35 @@
         android:id="@+id/channelLogo"
         android:layout_width="40dp"
         android:layout_height="40dp"
+        android:layout_centerVertical="true"
         android:layout_marginEnd="14dp"
+        android:layout_toEndOf="@id/channelFocusArrow"
         android:clickable="false"
         android:contentDescription="頻道台標"
         android:focusable="false"
         android:scaleType="fitCenter" />
 
-    <LinearLayout
-        android:layout_width="0dp"
+    <TextView
+        android:id="@+id/channelPlayingTag"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
+        android:layout_alignParentEnd="true"
+        android:layout_centerVertical="true"
+        android:layout_marginStart="8dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:text="● 播放中"
+        android:textColor="#34D399"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_centerVertical="true"
+        android:layout_toEndOf="@id/channelLogo"
+        android:layout_toStartOf="@id/channelPlayingTag"
         android:clickable="false"
         android:duplicateParentState="true"
         android:focusable="false"
@@ -55,13 +74,13 @@
             android:ellipsize="end"
             android:focusable="false"
             android:maxLines="1"
-            android:textColor="#E2E8F0"
-            android:textSize="17sp"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/channelCategoryBadge"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:clickable="false"
@@ -72,17 +91,4 @@
             android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/channelPlayingTag"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:text="● 播放中"
-        android:textColor="#34D399"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-</LinearLayout>
+</RelativeLayout>

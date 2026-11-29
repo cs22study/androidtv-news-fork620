@@ -120,32 +120,30 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v6.2.5
-          name: 新聞直播 Fork620 APP v6.2.5 正式版 (拖曳排序/台標Logo/分類切換/點播進度條與倍速)
+          tag_name: v6.2.6
+          name: 新聞直播 Fork620 APP v6.2.6 正式版 (點播暫停繼續/關於APP致謝更新/總表修復/Web批次匯編與分類管理)
           body: |
-            ## 📺 新聞直播 Fork620 APP v6.2.5 - 多設備多架構相容安裝包
+            ## 📺 新聞直播 Fork620 APP v6.2.6 - 多設備多架構相容安裝包
 
-            本版本完成優先級一核心體驗強化與實機使用者回饋修復，包含**Web 拖曳自訂排序、台標 Logo 支援、分類標籤左右鍵切換、小米盒子 S 3代圈選高亮修復、YouTube 留空自動抓名、點播 (VOD) 進度條與 0.5x~2x 倍速播放**：
+            本版本依據實機使用者回饋進行五項重大強化：加入點播暫停/繼續播放、選單「關於 APP」致謝與更新入口、修復小米盒子頻道總覽文字顯示與智慧分類、並於 Web 後台新增分類種類管理、批次匯編與定點排號重排：
 
             ---
             ### 📥 設備安裝對照表與下載推薦：
 
             | 設備類型 | 設備代表範例 | 推薦下載檔案 | 下載連結 | 說明 |
             | :--- | :--- | :--- | :--- | :--- |
-            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.5/androidtv-news-fork620-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
-            | 📱 **舊款手機 / 32位元電視** | **OPPO R11s Plus (Android 7.1.1)**、32位元小米盒子 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.5/androidtv-news-fork620-armeabi-v7a-release.apk) | 解決 ColorOS 擋除錯版與舊系統解析問題 |
-            | 🚀 **新版旗艦手機** | **OPPO 新版手機 (Android 12~15)**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.5/androidtv-news-fork620-arm64-v8a-release.apk) | 純 64 位元優化，運行速度更快體積更小 |
-            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.5/androidtv-news-fork620-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
+            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
+            | 📱 **舊款手機 / 32位元電視** | **OPPO R11s Plus (Android 7.1.1)**、32位元小米盒子 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-armeabi-v7a-release.apk) | 解決 ColorOS 擋除錯版與舊系統解析問題 |
+            | 🚀 **新版旗艦手機** | **OPPO 新版手機 (Android 12~15)**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-arm64-v8a-release.apk) | 純 64 位元優化，運行速度更快體積更小 |
+            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
 
             ---
-            ### ✨ v6.2.5 重大更新內容：
-            1. **🔀 頻道自訂排序與拖曳重排**：Web 後台支援滑鼠/手機觸控拖曳把手 (`☰`) 與 `▲/▼` 調整順序，前 5 台 (`0~4`) 標記快播並持久化同步電視端頻道號碼。
-            2. **🖼️ 頻道台標/圖示支援 (Logo)**：擴充 `logo` 欄位（支援圖片網址、本地檔案、`res:` 內建圖庫與自動文字徽章），於頻道總表、左側選單與切台資訊列顯示。
-            3. **🏷️ 頻道分類標籤與左右鍵群組切換**：內建 `新聞台`、`財經台`、`綜合台`、`即時路況/景點 LiveCam`、`自訂喜愛`，頻道總表支援遙控器 `◀ / ▶` 快速切換分類。
-            4. **🎯 小米盒子 S 3代藍芽遙控器圈選高亮修復**：明確追蹤 `selectedPos` 並加入亮藍外框與 `▶` 焦點箭頭，上下鍵移動圈選一目了然。
-            5. **✨ Web 新增 YouTube 網址留空自動抓名**：貼上 YouTube 網址未填頻道名稱時，自動判讀影片/頻道名稱。
-            6. **⏯️ 點播 (VOD) 進度條、斷點續播與倍速切換**：點播時平時隱藏進度條，按遙控器 `◀ / ▶` 快進/倒退 15 秒並顯示進度；自動記憶上次觀看位置續播；選單與 Web 遙控器支援 `0.5x / 0.75x / 1x (預設) / 1.25x / 1.5x / 1.75x / 2x` 倍速切換。
-            7. **🆔 承襲 v6.2.4 雙軌並存架構**：專屬包名 `io.github.cs22study.newsfork620`，與原版並存互不衝突。
+            ### ✨ v6.2.6 重大更新內容：
+            1. **⏯️ 點播 (VOD) 暫停與繼續播放**：進度條內建暫停/繼續按鈕，暫停期間進度條常駐顯示；支援遙控器 `OK`（進度條顯示時）、媒體播放暫停鍵、左側選單與 Web 虛擬遙控器即時切換。
+            2. **ℹ️ 左側選單「關於 APP」**：完整致謝原作者 `anenasa` 與 `TVBox`、`yt-dlp`、`Chaquopy`、`Media3 ExoPlayer` 等開源參考專案，並內建一鍵檢查 APP 更新與手動更新入口（GitHub Releases / yt-dlp）。
+            3. **📺 修復小米盒子頻道總覽名稱顯示與各分類調整/新增**：將列表列改為 `RelativeLayout` 徹底防止文字壓縮隱形；內建智慧自動分類使既有頻道立即分配至各分類，並可在總表內長按 OK、按 MENU 或右上角「🏷️ 調整 / ➕ 新增」直接管理分類與順序。
+            4. **📝 Web 後台「批次匯編」與原地不跳位排序**：新增批次匯編模式與編輯彈窗序號調整（輸入或點擊 `-1/+1` 時該列畫面位置固定不動，其餘頻道序號自動上下順移）。
+            5. **🏷️ Web 後台「分類群組種類管理」**：支援自由新增、重新命名與刪除自訂分類種類，並可一鍵智慧分類並同步至電視端。
           draft: false
           prerelease: false
           files: release_apk/*.apk

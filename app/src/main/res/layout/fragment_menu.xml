@@ -217,6 +217,21 @@
                     android:textSize="16sp" />
 
                 <Button
+                    android:id="@+id/btn_vod_play_pause"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="4dp"
+                    android:background="@drawable/menu_button"
+                    android:gravity="center_vertical|start"
+                    android:onClick="onVodPlayPauseFromMenu"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="11dp"
+                    android:text="⏸ 暫停點播"
+                    android:textColor="#34D399"
+                    android:textSize="16sp"
+                    android:visibility="gone" />
+
+                <Button
                     android:id="@+id/btn_playback_speed"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -228,6 +243,20 @@
                     android:paddingVertical="11dp"
                     android:text="⚡ 點播速度：1x"
                     android:textColor="#FBBF24"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/btn_about_app"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="4dp"
+                    android:background="@drawable/menu_button"
+                    android:gravity="center_vertical|start"
+                    android:onClick="showAboutApp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="11dp"
+                    android:text="ℹ️ 關於 APP (致謝與更新)"
+                    android:textColor="#A7F3D0"
                     android:textSize="16sp" />
 
                 <Button
