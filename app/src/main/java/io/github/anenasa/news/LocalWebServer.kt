@@ -92,6 +92,9 @@ object LocalWebServer {
         fun onChannelsImported(channels: List<Channel>): Int
         fun getChannelList(): List<Channel>
         fun getCurrentChannelIndex(): Int
+        fun getOnlineFeedConfig(): Pair<String, Boolean> = "" to false
+        fun onSaveOnlineFeedConfig(url: String, autoSync: Boolean): Boolean = false
+        fun onSyncOnlineFeed(urlOverride: String? = null): OnlineFeedManager.MergeResult? = null
     }
 
     /**
@@ -772,6 +775,64 @@ object LocalWebServer {
                     sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
                 }
 
+                // 取得線上收藏清單設定 (Secret Gist / JSON / CSV)
+                method == "GET" && path == "/api/online_feed" -> {
+                    val (feedUrl, autoSync) = webListener?.getOnlineFeedConfig() ?: ("" to false)
+                    val resp = JSONObject().apply {
+                        put("status", "ok")
+                        put("url", feedUrl)
+                        put("autoSync", autoSync)
+                    }
+                    sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                }
+
+                // 儲存線上收藏設定或立即下載同步
+                method == "POST" && path == "/api/online_feed" -> {
+                    val obj = if (body.isBlank()) JSONObject() else JSONObject(body)
+                    val hasUrl = obj.has("url")
+                    val rawUrl = obj.optString("url", "").trim()
+                    val currentCfg = webListener?.getOnlineFeedConfig() ?: ("" to false)
+                    val effectiveUrl = if (hasUrl) rawUrl else currentCfg.first
+                    val effectiveAutoSync = if (obj.has("autoSync")) obj.optBoolean("autoSync", false) else currentCfg.second
+                    val action = obj.optString("action", if (obj.optBoolean("syncNow", false)) "sync" else "save")
+
+                    if (hasUrl && effectiveUrl.isNotEmpty() && !OnlineFeedManager.isSafeFeedUrl(effectiveUrl)) {
+                        sendError(socket, 400, "線上收藏網址格式不支援（僅允許 Secret Gist ID 或 http/https）")
+                        return
+                    }
+                    if (hasUrl || obj.has("autoSync")) {
+                        val saved = webListener?.onSaveOnlineFeedConfig(effectiveUrl, effectiveAutoSync) ?: false
+                        if (!saved && hasUrl && effectiveUrl.isNotEmpty()) {
+                            sendError(socket, 400, "線上收藏設定儲存失敗")
+                            return
+                        }
+                    }
+                    if (action == "sync") {
+                        val res = webListener?.onSyncOnlineFeed(effectiveUrl.ifBlank { null })
+                        if (res == null) {
+                            sendError(socket, 400, "線上同步失敗，請確認網址正確且網路連線正常")
+                        } else {
+                            val resp = JSONObject().apply {
+                                put("status", "ok")
+                                put("addedCount", res.addedCount)
+                                put("updatedMetaCount", res.updatedMetaCount)
+                                put("skippedCount", res.skippedCount)
+                                put("newCategories", org.json.JSONArray(res.newCategoriesAdded))
+                                put("message", "☁️ 線上同步完成：新增 ${res.addedCount} 台，更新 ${res.updatedMetaCount} 台，略過 ${res.skippedCount} 台")
+                            }
+                            sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                        }
+                    } else {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("url", effectiveUrl)
+                            put("autoSync", effectiveAutoSync)
+                            put("message", "✅ 已儲存線上收藏清單設定")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    }
+                }
+
                 // 手機虛擬遙控器指令
                 method == "GET" && path == "/api/remote" -> {
                     val key = params["key"] ?: ""
@@ -1133,6 +1194,25 @@ object LocalWebServer {
         <button class="btn btn-sm btn-accent" style="width:auto;" onclick="addCustomCategory()">➕ 新增分類種類</button>
       </div>
       <div id="categoryManagerList" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+    </div>
+
+    <!-- ☁️ 線上收藏清單同步 (GitHub Secret Gist / JSON / CSV) -->
+    <div class="card" id="onlineFeedCard">
+      <h2>☁️ 線上收藏清單同步 (Secret Gist / JSON / CSV)</h2>
+      <p style="font-size:0.82rem; color:var(--text-sub); margin-bottom:10px;">
+        搭配 Chrome 擴充元件，平時在電腦看 YouTube 可先一鍵加入 Secret Gist 收藏；電視開啟時自動或手動同步進播放清單，且不會打亂前排順序。
+      </p>
+      <label style="font-size:0.82rem; color:var(--text-sub); display:block; margin-bottom:4px;">線上清單網址或 Secret Gist ID</label>
+      <input type="text" id="onlineFeedUrlInput" placeholder="https://gist.github.com/... 或 32位 Gist ID 或 Raw JSON/CSV URL" style="margin-bottom:8px;">
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; margin-bottom:10px; cursor:pointer;">
+        <input type="checkbox" id="onlineFeedAutoSyncInput" style="width:auto; margin:0;">
+        <span>電視 APP 啟動時自動在背景靜默同步新收藏</span>
+      </label>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-sm" style="background:#334155; width:auto;" onclick="saveOnlineFeedConfig()">💾 儲存設定</button>
+        <button class="btn btn-sm btn-accent" style="width:auto;" onclick="syncOnlineFeedNow()">☁️ 立即下載同步新頻道</button>
+      </div>
+      <div id="onlineFeedStatus" style="margin-top:8px; font-size:0.82rem; color:#93c5fd;"></div>
     </div>
 
     <div class="card">
@@ -2241,9 +2321,94 @@ object LocalWebServer {
     });
   }
 
+  function loadOnlineFeedConfig() {
+    fetch('/api/online_feed')
+      .then(r => r.json())
+      .then(data => {
+        if (data && data.status === 'ok') {
+          const urlEl = document.getElementById('onlineFeedUrlInput');
+          const autoEl = document.getElementById('onlineFeedAutoSyncInput');
+          if (urlEl) urlEl.value = data.url || '';
+          if (autoEl) autoEl.checked = !!data.autoSync;
+        }
+      })
+      .catch(e => console.error('Load online feed config error', e));
+  }
+
+  function saveOnlineFeedConfig() {
+    const url = (document.getElementById('onlineFeedUrlInput')?.value || '').trim();
+    const autoSync = !!document.getElementById('onlineFeedAutoSyncInput')?.checked;
+    const statusEl = document.getElementById('onlineFeedStatus');
+    fetch('/api/online_feed', {
+      method: 'POST',
+      body: JSON.stringify({ url, autoSync, action: 'save' })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        if (statusEl) {
+          statusEl.style.color = '#6ee7b7';
+          statusEl.innerText = data.message || '✅ 設定已儲存';
+        }
+        showToast(data.message || '已儲存線上收藏設定');
+      } else {
+        if (statusEl) {
+          statusEl.style.color = '#fca5a5';
+          statusEl.innerText = '❌ ' + (data.message || '儲存失敗');
+        }
+        alert(data.message || '儲存失敗');
+      }
+    })
+    .catch(err => showToast('❌ 儲存失敗: ' + err));
+  }
+
+  function syncOnlineFeedNow() {
+    const url = (document.getElementById('onlineFeedUrlInput')?.value || '').trim();
+    const autoSync = !!document.getElementById('onlineFeedAutoSyncInput')?.checked;
+    const statusEl = document.getElementById('onlineFeedStatus');
+    if (!url) {
+      alert('請先填入 Secret Gist 網址、Gist ID 或 JSON/CSV 網址！');
+      return;
+    }
+    if (statusEl) {
+      statusEl.style.color = '#93c5fd';
+      statusEl.innerText = '⏳ 正在連線下載並合併新頻道...';
+    }
+    fetch('/api/online_feed', {
+      method: 'POST',
+      body: JSON.stringify({ url, autoSync, action: 'sync' })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        if (statusEl) {
+          statusEl.style.color = '#6ee7b7';
+          statusEl.innerText = data.message || '☁️ 同步完成！';
+        }
+        showToast(data.message || '☁️ 線上同步完成');
+        loadChannels();
+        loadCategories();
+      } else {
+        if (statusEl) {
+          statusEl.style.color = '#fca5a5';
+          statusEl.innerText = '❌ ' + (data.message || '同步失敗');
+        }
+        alert(data.message || '同步失敗');
+      }
+    })
+    .catch(err => {
+      if (statusEl) {
+        statusEl.style.color = '#fca5a5';
+        statusEl.innerText = '❌ 同步連線失敗: ' + err;
+      }
+      showToast('❌ 同步連線失敗: ' + err);
+    });
+  }
+
   // 初始載入
   loadChannels();
   loadYouTubeHistory();
+  loadOnlineFeedConfig();
 </script>
 </body>
 </html>

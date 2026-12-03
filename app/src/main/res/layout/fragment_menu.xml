@@ -161,6 +161,20 @@
                     android:textSize="16sp" />
 
                 <Button
+                    android:id="@+id/btn_sync_online_feed"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="4dp"
+                    android:background="@drawable/menu_button"
+                    android:gravity="center_vertical|start"
+                    android:onClick="syncOnlineFeedFromMenu"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="11dp"
+                    android:text="☁️ 下載線上收藏"
+                    android:textColor="@color/menu_button_text_color"
+                    android:textSize="16sp" />
+
+                <Button
                     android:id="@+id/web_admin"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

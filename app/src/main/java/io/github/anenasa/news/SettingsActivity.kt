@@ -43,6 +43,8 @@ class SettingsActivity : AppCompatActivity() {
     var hideNavigationBar: Boolean = false
     var hideStatusBar: Boolean = false
     var useExternalJS: Boolean = false
+    var onlineFeedUrl: String = ""
+    var autoSyncOnlineFeed: Boolean = false
     var ytDlpUpdated: Boolean = false
     var removeCache: Boolean = false
 
@@ -64,6 +66,8 @@ class SettingsActivity : AppCompatActivity() {
         hideNavigationBar = intentExtras.getBoolean("hideNavigationBar")
         hideStatusBar = intentExtras.getBoolean("hideStatusBar")
         useExternalJS = intentExtras.getBoolean("useExternalJS")
+        onlineFeedUrl = intentExtras.getString("onlineFeedUrl") ?: ""
+        autoSyncOnlineFeed = intentExtras.getBoolean("autoSyncOnlineFeed")
         supportFragmentManager
             .beginTransaction()
             .replace(R.id.container, SettingsFragment())
@@ -81,6 +85,8 @@ class SettingsActivity : AppCompatActivity() {
                     putExtra("hideNavigationBar", hideNavigationBar)
                     putExtra("hideStatusBar", hideStatusBar)
                     putExtra("useExternalJS", useExternalJS)
+                    putExtra("onlineFeedUrl", onlineFeedUrl)
+                    putExtra("autoSyncOnlineFeed", autoSyncOnlineFeed)
                     putExtra("remove_cache", removeCache)
                     putExtra("ytDlpUpdated", ytDlpUpdated)
                 }
@@ -264,6 +270,34 @@ class SettingsActivity : AppCompatActivity() {
                 setChecked(myActivity.useExternalJS)
                 setOnPreferenceChangeListener { _: Preference?, newValue: Any? ->
                     myActivity.useExternalJS = newValue as Boolean
+                    true
+                }
+            }
+
+            findPreference<EditTextPreference>("online_feed_url")?.apply {
+                setSummary(myActivity.onlineFeedUrl.ifBlank { "未設定（可用 GitHub Secret Gist / JSON / CSV 網址）" })
+                setText(myActivity.onlineFeedUrl)
+                setOnPreferenceChangeListener { preference: Preference?, newValue: Any? ->
+                    val cleaned = newValue.toString().trim()
+                    if (cleaned.isNotEmpty() && !OnlineFeedManager.isSafeFeedUrl(cleaned)) {
+                        Toast.makeText(
+                            myActivity,
+                            "網址格式不支援，請輸入 Gist ID 或 https:// / http:// 網址",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        false
+                    } else {
+                        myActivity.onlineFeedUrl = cleaned
+                        preference?.setSummary(cleaned.ifBlank { "未設定（可用 GitHub Secret Gist / JSON / CSV 網址）" })
+                        true
+                    }
+                }
+            }
+
+            findPreference<SwitchPreference>("auto_sync_online_feed")?.apply {
+                setChecked(myActivity.autoSyncOnlineFeed)
+                setOnPreferenceChangeListener { _: Preference?, newValue: Any? ->
+                    myActivity.autoSyncOnlineFeed = newValue as Boolean
                     true
                 }
             }

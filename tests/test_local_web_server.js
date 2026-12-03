@@ -121,6 +121,7 @@ async function runMockServerTests() {
     { index: 0, name: "測試公視", url: "https://youtu.be/test1", isHidden: false },
     { index: 1, name: "測試台視", url: "https://youtu.be/test2", isHidden: false }
   ];
+  let mockOnlineFeedConfig = { url: '', autoSync: false };
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://localhost:${mockPort}`);
@@ -338,6 +339,35 @@ async function runMockServerTests() {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/api/online_feed') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', url: mockOnlineFeedConfig.url, autoSync: mockOnlineFeedConfig.autoSync }));
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/online_feed') {
+      let body = '';
+      req.on('data', chunk => body += chunk);
+      req.on('end', () => {
+        const obj = body.trim() ? JSON.parse(body) : {};
+        const nextUrl = String(obj.url ?? mockOnlineFeedConfig.url).trim();
+        if (nextUrl && !/^(https?:\/\/|[a-fA-F0-9]{20,40}$|gist:[a-fA-F0-9]{20,40}$)/.test(nextUrl)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'error', message: '線上收藏網址格式不支援' }));
+          return;
+        }
+        mockOnlineFeedConfig = { url: nextUrl, autoSync: Boolean(obj.autoSync ?? mockOnlineFeedConfig.autoSync) };
+        if (obj.action === 'sync') {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'ok', addedCount: 1, updatedMetaCount: 0, skippedCount: 1 }));
+        } else {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'ok', url: mockOnlineFeedConfig.url, autoSync: mockOnlineFeedConfig.autoSync }));
+        }
+      });
+      return;
+    }
+
     if (req.method === 'GET' && pathname === '/api/remote') {
       const key = url.searchParams.get('key');
       const validKeys = ['up', 'down', 'left', 'right', 'ok', 'back', 'menu', 'vol_up', 'vol_down', 'aspect', 'speed', 'seek_back', 'seek_fwd', 'play_pause'];
@@ -546,7 +576,7 @@ async function runMockServerTests() {
     const gradlePath = path.join(__dirname, '..', 'app', 'build.gradle.kts');
     const gradleContent = fs.readFileSync(gradlePath, 'utf8');
     assert.ok(gradleContent.includes(`versionName = "${version}"`), 'build.gradle.kts 的 versionName 必須與 VERSION 一致');
-    assert.ok(gradleContent.includes('versionCode = 60260'), 'build.gradle.kts 的 versionCode 必須遞增至 60260');
+    assert.ok(gradleContent.includes('versionCode = 60270'), 'build.gradle.kts 的 versionCode 必須遞增至 60270');
   });
 
   // 測試 8: 金鑰完整性檢驗
@@ -773,6 +803,84 @@ async function runMockServerTests() {
     const webServerCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'LocalWebServer.kt'), 'utf8');
     assert.ok(webServerCode.includes('/api/categories') && webServerCode.includes('/api/channels/batch_update') && webServerCode.includes('/api/channels/auto_categorize'), 'LocalWebServer 必須提供分類種類管理、批次匯編與智慧分類 API');
     assert.ok(webServerCode.includes('setBatchRank(') && webServerCode.includes('toggleBatchEditMode('), 'Web 後台必須提供批次匯編模式與原地排號順移');
+  });
+
+  // 測試 22: 線上收藏清單同步 (Secret Gist / JSON / CSV) Android 端點與安全檢查
+  await itAsync('線上收藏同步：/api/online_feed 設定儲存、危險網址阻擋與 Android 原始碼接線檢查', async () => {
+    const badRes = await fetch(`http://localhost:${mockPort}/api/online_feed`, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'javascript:alert(1)', action: 'save' })
+    });
+    assert.strictEqual(badRes.status, 400);
+
+    const saveRes = await fetch(`http://localhost:${mockPort}/api/online_feed`, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://gist.github.com/cs22study/a1b2c3d4e5f678901234567890abcdef', autoSync: true, action: 'save' })
+    });
+    assert.strictEqual(saveRes.status, 200);
+
+    const getRes = await fetch(`http://localhost:${mockPort}/api/online_feed`);
+    const cfg = await getRes.json();
+    assert.strictEqual(cfg.autoSync, true);
+    assert.ok(cfg.url.includes('a1b2c3d4e5f678901234567890abcdef'));
+
+    const syncRes = await fetch(`http://localhost:${mockPort}/api/online_feed`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'sync' })
+    });
+    assert.strictEqual(syncRes.status, 200);
+    const syncData = await syncRes.json();
+    assert.strictEqual(syncData.addedCount, 1);
+
+    const feedMgrCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'OnlineFeedManager.kt'), 'utf8');
+    assert.ok(feedMgrCode.includes('fun mergeOnlineChannels(') && feedMgrCode.includes('fun extractCanonicalMediaKey('), 'OnlineFeedManager 必須實作增量合併與 YouTube 正規化去重');
+
+    const mainActCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'MainActivity.kt'), 'utf8');
+    assert.ok(mainActCode.includes('suspend fun syncOnlineFeed(') && mainActCode.includes('fun syncOnlineFeedFromMenu('), 'MainActivity 必須實作線上同步與選單觸發');
+
+    const settingsXml = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'res', 'xml', 'activity_settings.xml'), 'utf8');
+    assert.ok(settingsXml.includes('online_feed_url') && settingsXml.includes('auto_sync_online_feed'), '設定頁 XML 必須包含線上清單網址與啟動自動同步選項');
+
+    const webServerCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'LocalWebServer.kt'), 'utf8');
+    assert.ok(webServerCode.includes('/api/online_feed') && webServerCode.includes('onlineFeedUrlInput'), 'LocalWebServer 必須包含 /api/online_feed 與線上清單同步面板');
+  });
+
+  // 測試 23: Chrome 擴充元件 gist_client.js 邏輯與 Manifest V3 CSP 安全性測試
+  it('Chrome 擴充元件：YouTube URL 正規化、標題清理、標籤合併與 Manifest V3 無 inline script', () => {
+    const gistClient = require(path.join(__dirname, '..', 'chrome-extension', 'gist_client.js'));
+
+    const ytWatch = gistClient.normalizeYouTubeUrl('https://www.youtube.com/watch?v=abcDEF12345&t=99s&list=PL1');
+    assert.strictEqual(ytWatch.videoId, 'abcDEF12345');
+    assert.strictEqual(ytWatch.cleanUrl, 'https://www.youtube.com/watch?v=abcDEF12345');
+    assert.strictEqual(ytWatch.thumbnailUrl, 'https://i.ytimg.com/vi/abcDEF12345/hqdefault.jpg');
+
+    const ytShorts = gistClient.normalizeYouTubeUrl('https://www.youtube.com/shorts/short9999');
+    assert.strictEqual(ytShorts.videoId, 'short9999');
+
+    assert.strictEqual(gistClient.cleanYouTubeTitle('(3) AI Agent 實戰課程 - YouTube'), 'AI Agent 實戰課程');
+    assert.strictEqual(gistClient.extractGistId('https://gist.github.com/cs22study/a1b2c3d4e5f678901234567890abcdef'), 'a1b2c3d4e5f678901234567890abcdef');
+
+    const initial = [
+      gistClient.buildChannelEntry({ name: '舊標題', url: 'https://www.youtube.com/watch?v=dup11111', category: '學習' })
+    ];
+    const dupMerge = gistClient.mergeIntoChannelList(initial, gistClient.buildChannelEntry({
+      name: '新標題',
+      url: 'https://youtu.be/dup11111?t=10',
+      category: 'AI應用,學習',
+      logo: 'https://i.ytimg.com/vi/dup11111/hqdefault.jpg'
+    }));
+    assert.strictEqual(dupMerge.status, 'updated');
+    assert.strictEqual(dupMerge.updatedList.length, 1);
+    assert.strictEqual(dupMerge.updatedList[0].category, '學習,AI應用');
+
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'chrome-extension', 'manifest.json'), 'utf8'));
+    assert.strictEqual(manifest.manifest_version, 3);
+    assert.ok(manifest.permissions.includes('storage') && manifest.permissions.includes('activeTab'));
+
+    const popupHtml = fs.readFileSync(path.join(__dirname, '..', 'chrome-extension', 'popup.html'), 'utf8');
+    const optionsHtml = fs.readFileSync(path.join(__dirname, '..', 'chrome-extension', 'options.html'), 'utf8');
+    assert.ok(!popupHtml.includes('onclick=') && !optionsHtml.includes('onclick='), 'MV3 HTML 不可包含 inline onclick');
+    assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(popupHtml) && !/<script(?![^>]*\bsrc=)[^>]*>/i.test(optionsHtml), 'MV3 HTML 不可包含 inline <script>');
   });
 
   await new Promise(resolve => server.close(resolve));

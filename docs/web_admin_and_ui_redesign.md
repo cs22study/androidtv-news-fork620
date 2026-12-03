@@ -65,6 +65,8 @@
 | `POST` | `/api/channels/auto_categorize` | 一鍵智慧自動分類尚未設定分類的頻道 |
 | `POST` | `/api/channels/batch_update` | 批次匯編更新多個頻道的序號、名稱、Logo、分類與隱藏狀態 |
 | `GET` | `/api/youtube/resolve?url={url}` | 自動判讀 YouTube 網址之影片/頻道名稱（Web 新增留空名稱時自動填入） |
+| `GET` | `/api/online_feed` | 讀取線上收藏清單設定（`url`, `autoSync`） |
+| `POST` | `/api/online_feed` | 儲存線上收藏清單設定（Secret Gist / JSON / CSV）或立即觸發增量同步 (`action: "sync"`) |
 | `GET` | `/api/remote?key={key}` | 發送遙控器按鍵指令（新增 `play_pause` 點播暫停/繼續、`speed` 倍速切換、`seek_back` / `seek_fwd` 15 秒快進倒退） |
 
 ---
@@ -77,6 +79,6 @@
    - [app/src/main/res/drawable/menu_button.xml](file:///D:/志松資料/GAS程式AI運用小松資料區cs22study/新聞直播fork620/app/src/main/res/drawable/menu_button.xml)：現代感電視焦點漸層發光按鍵。
 2. **字體縮放**：
    - 選單字體由原始 `30sp` 調整至 **`16sp`**。
-   - 增加圖標表情符號輔助視覺識別：📺 頻道總表、ℹ️ 頻道資訊、➕ 新增頻道、🌐 遠端配置 (Web後台)、⚙️ 系統設定、🔢 前往頻道號碼。
+   - 增加圖標表情符號輔助視覺識別：📺 頻道總表、ℹ️ 頻道資訊、➕ 新增頻道、☁️ 下載線上收藏、🌐 遠端配置 (Web後台)、⚙️ 系統設定、🔢 前往頻道號碼。
 3. **電視端提示對話盒**：
    - 按下「🌐 遠端配置」時，電視跳出大字號 IP 提示框 (`http://192.168.x.x:8080`)，遙控器點擊「確定」後對話盒自動關閉且伺服器持續在背景運作，方便使用者手機操作。

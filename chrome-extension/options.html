@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>新聞直播 Fork620 - Secret Gist 設定</title>
+<style>
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { background: #0b0f19; color: #f1f5f9; margin: 0; padding: 24px; line-height: 1.6; }
+  .wrap { max-width: 660px; margin: 0 auto; background: #151c2e; border: 1px solid #232f48; border-radius: 14px; padding: 24px; }
+  h1 { color: #60a5fa; font-size: 20px; margin-top: 0; }
+  .hint { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #cbd5e1; margin-bottom: 18px; }
+  label { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+  input { width: 100%; background: #0b1120; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; color: #f1f5f9; font-size: 14px; margin-bottom: 14px; }
+  input:focus { outline: none; border-color: #3b82f6; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .btn { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #1d4ed8; }
+  .btn-accent { background: #10b981; }
+  .btn-accent:hover { background: #059669; }
+  .btn-sub { background: #334155; }
+  .status { margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: 13px; display: none; word-break: break-all; }
+  .status.ok { display: block; background: #064e3b; color: #a7f3d0; border: 1px solid #10b981; }
+  .status.err { display: block; background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
+  .status.info { display: block; background: #1e3a8a; color: #bfdbfe; border: 1px solid #3b82f6; }
+  code { background: #1e293b; padding: 2px 6px; border-radius: 4px; color: #93c5fd; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>⚙️ GitHub Secret Gist 雲端同步設定</h1>
+
+    <div class="hint">
+      <strong>🔒 資安設計（僅使用最小 <code>gist</code> 權限）：</strong><br>
+      1. 前往 GitHub <code>Settings &gt; Developer settings &gt; Personal access tokens &gt; Tokens (classic)</code> 產生 Token，<strong>僅勾選 <code>gist</code></strong>（切勿勾選 <code>repo</code>）。<br>
+      2. 若尚未有 Secret Gist，填入上方 Token 後直接點擊「✨ 一鍵建立 Secret Gist」即可自動生成！<br>
+      3. Token 僅儲存於您本機 Chrome 的 <code>chrome.storage.local</code>，不會寫入任何程式碼或上傳他處。
+    </div>
+
+    <label for="githubToken">GitHub Token (僅需 gist 權限)</label>
+    <input type="password" id="githubToken" placeholder="ghp_... 或 github_pat_...">
+
+    <label for="gistId">Secret Gist ID 或完整 Gist 網址</label>
+    <input type="text" id="gistId" placeholder="例如：a1b2c3d4e5f6... 或 https://gist.github.com/...">
+
+    <label for="gistFilename">JSON 檔案名稱 (預設 youtube_favorites.json)</label>
+    <input type="text" id="gistFilename" value="youtube_favorites.json">
+
+    <div class="row">
+      <button type="button" class="btn btn-accent" id="saveSettingsBtn">💾 儲存設定</button>
+      <button type="button" class="btn" id="createGistBtn">✨ 一鍵建立 Secret Gist</button>
+      <button type="button" class="btn btn-sub" id="testConnBtn">🔍 測試讀取清單</button>
+    </div>
+
+    <div id="feedUrlSection" style="display:none; margin-top: 16px; padding-top: 14px; border-top: 1px solid #232f48;">
+      <label for="tvFeedUrl">📺 電視端 APP 訂閱網址 (複製貼到 APP 設定或 Web 後台即可同步)</label>
+      <div class="row">
+        <input type="text" id="tvFeedUrl" readonly style="flex:1; margin-bottom:0;">
+        <button type="button" class="btn btn-sub" id="copyTvUrlBtn">📋 複製</button>
+      </div>
+    </div>
+
+    <div class="status" id="statusBox"></div>
+  </div>
+
+  <script src="gist_client.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

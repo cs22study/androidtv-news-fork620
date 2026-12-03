@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>收藏至新聞直播 Fork620</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { width: 380px; background: #0b0f19; color: #f1f5f9; padding: 14px; font-size: 13px; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #232f48; }
+  .header h1 { font-size: 14px; color: #60a5fa; }
+  .link-btn { background: none; border: none; color: #93c5fd; font-size: 12px; cursor: pointer; text-decoration: underline; }
+  .preview { display: flex; gap: 10px; align-items: center; background: #151c2e; border: 1px solid #232f48; border-radius: 10px; padding: 8px; margin-bottom: 12px; }
+  .preview img { width: 88px; height: 50px; object-fit: cover; border-radius: 6px; background: #0b1120; flex-shrink: 0; }
+  .preview-meta { min-width: 0; flex: 1; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 9999px; background: #1e3a8a; color: #93c5fd; margin-bottom: 4px; }
+  .badge.saved { background: #065f46; color: #a7f3d0; }
+  label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; font-weight: 500; }
+  input[type="text"], input[type="url"] { width: 100%; background: #111827; border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; color: #f1f5f9; font-size: 13px; margin-bottom: 10px; }
+  input:focus { outline: none; border-color: #3b82f6; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; padding: 4px 10px; border-radius: 9999px; font-size: 12px; cursor: pointer; user-select: none; }
+  .chip.active { background: #2563eb; border-color: #60a5fa; color: #ffffff; font-weight: 600; }
+  .btn { width: 100%; background: #10b981; color: #fff; border: none; border-radius: 8px; padding: 10px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #059669; }
+  .btn:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+  .btn-secondary { background: #1e293b; border: 1px solid #334155; margin-top: 8px; font-size: 12px; padding: 8px; }
+  .btn-secondary:hover { background: #334155; }
+  .status { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px; display: none; word-break: break-word; }
+  .status.ok { display: block; background: #064e3b; color: #a7f3d0; border: 1px solid #10b981; }
+  .status.err { display: block; background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
+  .status.info { display: block; background: #1e3a8a; color: #bfdbfe; border: 1px solid #3b82f6; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>📺 收藏至新聞直播 Fork620</h1>
+    <button type="button" class="link-btn" id="openOptionsBtn">⚙️ Gist 設定</button>
+  </div>
+
+  <div class="preview" id="previewBox">
+    <img id="thumbImg" alt="縮圖">
+    <div class="preview-meta">
+      <div class="badge" id="statusBadge">偵測中...</div>
+      <div id="urlPreview" style="font-size:11px; color:#94a3b8; word-break:break-all;"></div>
+    </div>
+  </div>
+
+  <label for="videoName">影片 / 頻道名稱</label>
+  <input type="text" id="videoName" placeholder="請輸入名稱">
+
+  <label for="videoUrl">YouTube 網址 (已自動清理)</label>
+  <input type="url" id="videoUrl" placeholder="https://www.youtube.com/watch?v=...">
+
+  <label>選擇分類標籤 (可多選或自行輸入)</label>
+  <div class="chips" id="categoryChips"></div>
+  <input type="text" id="videoCategory" placeholder="例如：短劇,學習,AI應用">
+
+  <button type="button" class="btn" id="saveBtn">⭐ 收藏並同步至 Secret Gist</button>
+  <button type="button" class="btn btn-secondary" id="copyFeedBtn" style="display:none;">📋 複製電視端訂閱網址 (TV 貼上即用)</button>
+
+  <div class="status" id="statusBox"></div>
+
+  <script src="gist_client.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
@@ -82,6 +83,9 @@ class MainActivity : AppCompatActivity() {
     var hideNavigationBar: Boolean = false
     var hideStatusBar: Boolean = false
     var useExternalJS: Boolean = false
+    var onlineFeedUrl: String = ""
+    var autoSyncOnlineFeed: Boolean = false
+    private var hasAutoSyncedFeedOnStartup: Boolean = false
     var channelListLoaded: Boolean = false
 
     var ytDlp: YtDlp? = null
@@ -307,6 +311,8 @@ class MainActivity : AppCompatActivity() {
             hideNavigationBar = data.getBooleanExtra("hideNavigationBar", false)
             hideStatusBar = data.getBooleanExtra("hideStatusBar", false)
             useExternalJS = data.getBooleanExtra("useExternalJS", false)
+            onlineFeedUrl = data.getStringExtra("onlineFeedUrl").orEmpty().trim()
+            autoSyncOnlineFeed = data.getBooleanExtra("autoSyncOnlineFeed", false)
             val noVideoCache = data.getBooleanExtra("remove_cache", false)
             saveSettings(noVideoCache)
             if (data.getBooleanExtra("ytDlpUpdated", false)) {
@@ -364,6 +370,8 @@ class MainActivity : AppCompatActivity() {
         hideNavigationBar = preferences.getBoolean("hideNavigationBar", false)
         hideStatusBar = preferences.getBoolean("hideStatusBar", false)
         useExternalJS = preferences.getBoolean("useExternalJS", false)
+        onlineFeedUrl = preferences.getString("onlineFeedUrl", "") ?: ""
+        autoSyncOnlineFeed = preferences.getBoolean("autoSyncOnlineFeed", false)
         aspectRatioMode = preferences.getInt("aspectRatioMode", 0)
         vodPlaybackSpeed = VodPlaybackHelper.normalizeSpeed(
             preferences.getFloat("vodPlaybackSpeed", VodPlaybackHelper.DEFAULT_VOD_SPEED)
@@ -725,6 +733,13 @@ class MainActivity : AppCompatActivity() {
                 resetChannelNum()
             }
             withContext(Dispatchers.Main) { play(channelNum) }
+
+            if (autoSyncOnlineFeed && !hasAutoSyncedFeedOnStartup && OnlineFeedManager.isSafeFeedUrl(onlineFeedUrl)) {
+                hasAutoSyncedFeedOnStartup = true
+                lifecycleScope.launch(Dispatchers.IO) {
+                    syncOnlineFeed(onlineFeedUrl, silent = true)
+                }
+            }
 
             if (enableBackgroundExtract) {
                 backgroundExtractJob = lifecycleScope.launch(Dispatchers.IO) {
@@ -1410,6 +1425,8 @@ class MainActivity : AppCompatActivity() {
             putExtra("hideNavigationBar", hideNavigationBar)
             putExtra("hideStatusBar", hideStatusBar)
             putExtra("useExternalJS", useExternalJS)
+            putExtra("onlineFeedUrl", onlineFeedUrl)
+            putExtra("autoSyncOnlineFeed", autoSyncOnlineFeed)
         }
         showSettingsLauncher.launch(intent)
         supportFragmentManager.popBackStack()
@@ -1748,7 +1765,124 @@ class MainActivity : AppCompatActivity() {
             override fun getChannelList(): List<Channel> = channel
 
             override fun getCurrentChannelIndex(): Int = channelNum
+
+            override fun getOnlineFeedConfig(): Pair<String, Boolean> = onlineFeedUrl to autoSyncOnlineFeed
+
+            override fun onSaveOnlineFeedConfig(url: String, autoSync: Boolean): Boolean {
+                val cleaned = url.trim()
+                if (cleaned.isNotEmpty() && !OnlineFeedManager.isSafeFeedUrl(cleaned)) {
+                    return false
+                }
+                runBlocking(Dispatchers.Main) {
+                    onlineFeedUrl = cleaned
+                    autoSyncOnlineFeed = autoSync
+                    saveSettings()
+                }
+                return true
+            }
+
+            override fun onSyncOnlineFeed(urlOverride: String?): OnlineFeedManager.MergeResult? {
+                return runBlocking(Dispatchers.IO) {
+                    syncOnlineFeed(urlOverride, silent = false)
+                }
+            }
         })
+    }
+
+    suspend fun syncOnlineFeed(urlOverride: String? = null, silent: Boolean = false): OnlineFeedManager.MergeResult? {
+        val targetUrl = (urlOverride ?: onlineFeedUrl).trim()
+        if (targetUrl.isBlank()) {
+            if (!silent) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "請先設定線上收藏清單網址（Secret Gist / JSON / CSV）", Toast.LENGTH_LONG).show()
+                }
+            }
+            return null
+        }
+        if (!OnlineFeedManager.isSafeFeedUrl(targetUrl)) {
+            if (!silent) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "線上收藏網址格式不合法（僅支援 Gist ID 或 http/https）", Toast.LENGTH_LONG).show()
+                }
+            }
+            return null
+        }
+        return try {
+            val incoming = withContext(Dispatchers.IO) {
+                OnlineFeedManager.fetchFeed(okHttpClient, targetUrl)
+            }
+            withContext(Dispatchers.Main) {
+                val vol = defaultVolume.toFloatOrNull() ?: 1.0f
+                val result = OnlineFeedManager.mergeOnlineChannels(
+                    existing = channel,
+                    incoming = incoming,
+                    customCategories = customCategories,
+                    defaultFormat = defaultFormat.ifBlank { "bv*+ba/b" },
+                    defaultVolume = vol
+                )
+                ChannelOrderManager.assignUids(channel)
+                if (result.addedCount > 0 || result.updatedMetaCount > 0 || result.newCategoriesAdded.isNotEmpty()) {
+                    saveSettings()
+                }
+                if (!silent || result.addedCount > 0) {
+                    val msg = buildString {
+                        append("☁️ 線上同步完成：新增 ${result.addedCount} 台")
+                        if (result.updatedMetaCount > 0) append("、更新 ${result.updatedMetaCount} 台")
+                        if (result.skippedCount > 0) append("、略過重複 ${result.skippedCount} 台")
+                    }
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                }
+                result
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "syncOnlineFeed failed", e)
+            if (!silent) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "線上同步失敗：${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            null
+        }
+    }
+
+    fun syncOnlineFeedFromMenu(view: View) {
+        supportFragmentManager.popBackStack()
+        val inputEdit = EditText(this).apply {
+            hint = "貼上 GitHub Secret Gist 網址、Gist ID 或 Raw JSON/CSV"
+            setText(onlineFeedUrl)
+            isSingleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("☁️ 下載線上收藏頻道")
+            .setMessage("填入 Chrome 擴充元件產生的 Secret Gist 網址（或 Gist ID / Raw JSON / CSV），只會安全附加新頻道，不會打亂前排自訂順序。")
+            .setView(inputEdit)
+            .setPositiveButton("立即下載同步") { _, _ ->
+                val urlText = inputEdit.text.toString().trim()
+                if (urlText.isNotEmpty() && !OnlineFeedManager.isSafeFeedUrl(urlText)) {
+                    Toast.makeText(this, "網址格式不合法", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (urlText.isNotEmpty()) {
+                    onlineFeedUrl = urlText
+                    saveSettings()
+                }
+                Toast.makeText(this, "⏳ 正在連線下載線上收藏清單...", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch(Dispatchers.IO) {
+                    syncOnlineFeed(urlText, silent = false)
+                }
+            }
+            .setNeutralButton("僅儲存網址") { _, _ ->
+                val urlText = inputEdit.text.toString().trim()
+                if (urlText.isNotEmpty() && !OnlineFeedManager.isSafeFeedUrl(urlText)) {
+                    Toast.makeText(this, "網址格式不合法", Toast.LENGTH_SHORT).show()
+                    return@setNeutralButton
+                }
+                onlineFeedUrl = urlText
+                saveSettings()
+                Toast.makeText(this, "✅ 已儲存線上收藏網址", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     fun showChannelNumEdit(view: View) {
@@ -1998,6 +2132,8 @@ class MainActivity : AppCompatActivity() {
             putBoolean("hideNavigationBar", hideNavigationBar)
             putBoolean("hideStatusBar", hideStatusBar)
             putBoolean("useExternalJS", useExternalJS)
+            putString("onlineFeedUrl", onlineFeedUrl)
+            putBoolean("autoSyncOnlineFeed", autoSyncOnlineFeed)
             putInt("aspectRatioMode", aspectRatioMode)
 
             if (saveVideoUrl && !noVideoCache) {

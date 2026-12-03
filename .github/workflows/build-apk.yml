@@ -120,30 +120,29 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v6.2.6
-          name: 新聞直播 Fork620 APP v6.2.6 正式版 (點播暫停繼續/關於APP致謝更新/總表修復/Web批次匯編與分類管理)
+          tag_name: v6.2.7
+          name: 新聞直播 Fork620 APP v6.2.7 正式版 (GitHub Secret Gist 線上收藏同步 / Chrome 擴充元件支援)
           body: |
-            ## 📺 新聞直播 Fork620 APP v6.2.6 - 多設備多架構相容安裝包
+            ## 📺 新聞直播 Fork620 APP v6.2.7 - 多設備多架構相容安裝包
 
-            本版本依據實機使用者回饋進行五項重大強化：加入點播暫停/繼續播放、選單「關於 APP」致謝與更新入口、修復小米盒子頻道總覽文字顯示與智慧分類、並於 Web 後台新增分類種類管理、批次匯編與定點排號重排：
+            本版本正式加入 **GitHub Secret Gist 零成本線上收藏與 Chrome 擴充元件同步架構**：平時在電腦瀏覽 YouTube 遇到不錯的短劇、學習、生活、AI 應用影片時，即使電視未開機，也能先透過專案內附的 Chrome 擴充元件一鍵收藏至您的 Secret Gist；打開電視 APP 後即可於開機自動或一鍵增量下載至播放清單，同時完整保留既有前排排序！
 
             ---
             ### 📥 設備安裝對照表與下載推薦：
 
             | 設備類型 | 設備代表範例 | 推薦下載檔案 | 下載連結 | 說明 |
             | :--- | :--- | :--- | :--- | :--- |
-            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
-            | 📱 **舊款手機 / 32位元電視** | **OPPO R11s Plus (Android 7.1.1)**、32位元小米盒子 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-armeabi-v7a-release.apk) | 解決 ColorOS 擋除錯版與舊系統解析問題 |
-            | 🚀 **新版旗艦手機** | **OPPO 新版手機 (Android 12~15)**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-arm64-v8a-release.apk) | 純 64 位元優化，運行速度更快體積更小 |
-            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.6/androidtv-news-fork620-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
+            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
+            | 📱 **舊款手機 / 32位元電視** | **OPPO R11s Plus (Android 7.1.1)**、32位元小米盒子 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-armeabi-v7a-release.apk) | 解決 ColorOS 擋除錯版與舊系統解析問題 |
+            | 🚀 **新版旗艦手機** | **OPPO 新版手機 (Android 12~15)**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-arm64-v8a-release.apk) | 純 64 位元優化，運行速度更快體積更小 |
+            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
 
             ---
-            ### ✨ v6.2.6 重大更新內容：
-            1. **⏯️ 點播 (VOD) 暫停與繼續播放**：進度條內建暫停/繼續按鈕，暫停期間進度條常駐顯示；支援遙控器 `OK`（進度條顯示時）、媒體播放暫停鍵、左側選單與 Web 虛擬遙控器即時切換。
-            2. **ℹ️ 左側選單「關於 APP」**：完整致謝原作者 `anenasa` 與 `TVBox`、`yt-dlp`、`Chaquopy`、`Media3 ExoPlayer` 等開源參考專案，並內建一鍵檢查 APP 更新與手動更新入口（GitHub Releases / yt-dlp）。
-            3. **📺 修復小米盒子頻道總覽名稱顯示與各分類調整/新增**：將列表列改為 `RelativeLayout` 徹底防止文字壓縮隱形；內建智慧自動分類使既有頻道立即分配至各分類，並可在總表內長按 OK、按 MENU 或右上角「🏷️ 調整 / ➕ 新增」直接管理分類與順序。
-            4. **📝 Web 後台「批次匯編」與原地不跳位排序**：新增批次匯編模式與編輯彈窗序號調整（輸入或點擊 `-1/+1` 時該列畫面位置固定不動，其餘頻道序號自動上下順移）。
-            5. **🏷️ Web 後台「分類群組種類管理」**：支援自由新增、重新命名與刪除自訂分類種類，並可一鍵智慧分類並同步至電視端。
+            ### ✨ v6.2.7 重大更新內容：
+            1. **🧩 Chrome 擴充元件 (`chrome-extension/`)**：Manifest V3 擴充元件，瀏覽 YouTube 時自動抓取影片標題、正規化網址與縮圖台標，支援 `短劇`、`學習`、`生活`、`AI應用` 等分類標籤一鍵寫入您的 GitHub Secret Gist (`youtube_favorites.json`)。
+            2. **☁️ 電視端線上清單同步 (`OnlineFeedManager`)**：支援透過 Secret Gist URL / Gist ID（直連 Gist API 免 CDN 快取延遲）與一般 JSON / CSV 網址下載新收藏，並採用安全增量合併策略，只於清單後方追加新頻道並自動註冊新分類，絕不打亂前排自訂順序。
+            3. **⚙️ 三重操作入口**：左側選單「☁️ 下載線上收藏」、系統設定（線上清單網址與啟動自動同步開關）、以及 Web 同網段管理後台「☁️ 線上收藏清單同步」卡片（`/api/online_feed`）。
+            4. **承襲 v6.2.6 核心功能**：點播進度條與暫停/繼續、0.5x~2x 倍速、關於 APP 與手動更新、Web 批次匯編、原地排號與分類種類管理。
           draft: false
           prerelease: false
           files: release_apk/*.apk

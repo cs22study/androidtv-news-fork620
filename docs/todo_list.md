@@ -79,10 +79,12 @@
 
 ### 優先級三：多端生態與零成本雲端同步 (遠期規劃)
 
-- [ ] **7. 零花費雲端雙向同步 (Google Sheets / GitHub Gist / GAS 整合)**
-  - **說明**：遵循專案原則 4（零花費，僅用 GitHub Pages + Google Apps Script + Google Sheets）。
-  - **實現方式**：在 Web 後台提供輸入 Google Apps Script Web App URL，電視端可一鍵「上傳至雲端試算表」或「從雲端試算表拉取」。
-  - **好處**：家中有客廳電視盒、臥室電視盒與個人手機，只需在手機試算表編輯一次，家中所有設備一鍵全同步！
+- [x] **7. 零花費雲端同步與 Chrome 收藏擴充元件 (GitHub Secret Gist 方案)**
+  - **說明**：遵循專案原則 4（零花費，僅用 GitHub Secret Gist API 與 Chrome 擴充元件）。
+  - **實現方式**：
+    - `chrome-extension/` 提供 Manifest V3 Chrome 擴充元件，瀏覽 YouTube 時一鍵抓取標題、正規化網址、縮圖 (`logo`) 與分類標籤（`短劇`、`學習`、`生活`、`AI應用` 等），透過 `gist` 權限 PAT 增量寫入 GitHub Secret Gist (`youtube_favorites.json`)，且電視不開機也能隨時收藏。
+    - 電視端透過 `OnlineFeedManager`（設定頁、左側選單 `☁️ 下載線上收藏` 或 Web 後台 `/api/online_feed`）讀取 Gist API / JSON / CSV，安全增量附加新頻道至播放清單並自動註冊新分類，絕不打亂前排排序。
+  - **好處**：多台電視盒可共用同一條 Secret Gist 收藏清單，電腦看到好影片隨時一鍵加入，電視開機自動或手動立即同步。
 
 - [ ] **8. 手機端子母畫面 (Picture-in-Picture, PiP) 支援**
   - **說明**：在手機或平板上點按 Home 鍵返回桌面時，自動縮小為浮動小視窗繼續播放。

@@ -50,6 +50,15 @@
         app:layout="@layout/preference_layout"
         app:key="useExternalJS"
         app:title="一律使用外部 JS 引擎"/>
+    <EditTextPreference
+        app:layout="@layout/preference_layout"
+        app:key="online_feed_url"
+        app:title="線上收藏清單網址 (Secret Gist / JSON / CSV)"
+        app:dialogMessage="輸入 GitHub Secret Gist 網址、Gist ID 或 Raw JSON/CSV 網址"/>
+    <SwitchPreference
+        app:layout="@layout/preference_layout"
+        app:key="auto_sync_online_feed"
+        app:title="啟動時自動同步線上收藏"/>
     <Preference
         app:layout="@layout/preference_layout"
         app:key="remove_cache"
