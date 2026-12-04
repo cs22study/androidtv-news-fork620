@@ -181,9 +181,10 @@ class OnlineFeedManagerTest {
         assertEquals("https://i.ytimg.com/vi/exist111/hqdefault.jpg", existing[1].logo)
         assertEquals("學習", existing[1].category)
 
-        // New channel appended at tail with UID assigned
+        // New channel appended at tail with UID and online source assigned
         assertEquals("LLM 實戰課程", existing[2].name)
         assertFalse(existing[2].isFromConfig)
+        assertEquals("online", existing[2].source)
         assertTrue(existing[2].uid.isNotBlank())
 
         // Brand-new non-preset categories registered cleanly, while preset category is not duplicated
@@ -191,5 +192,34 @@ class OnlineFeedManagerTest {
         assertTrue(customCategories.contains("AI應用"))
         assertTrue(customCategories.contains("Python實作"))
         assertFalse(customCategories.contains("自訂喜愛"))
+    }
+
+    @Test
+    fun `findDuplicateMap and applyCleanup hide duplicate youtube variants and watched channels safely`() {
+        val ch0 = makeChannel("主影片", "https://www.youtube.com/watch?v=dupVid01")
+        val ch1 = makeChannel("重複短網址", "https://youtu.be/dupVid01?t=25")
+        val ch2 = makeChannel("已看完短劇", "https://www.youtube.com/watch?v=vodDone2").apply { isWatched = true }
+        val ch3 = makeChannel("尚未看過", "https://www.youtube.com/watch?v=unseen03")
+        val list = mutableListOf(ch0, ch1, ch2, ch3)
+
+        val dupMap = OnlineFeedManager.findDuplicateMap(list)
+        assertEquals(1, dupMap.size)
+        assertEquals(0, dupMap[1])
+
+        val dupCleanup = OnlineFeedManager.applyCleanup(list, "hide_duplicates")
+        assertEquals(1, dupCleanup.affectedCount)
+        assertFalse(ch0.isHidden)
+        assertTrue(ch1.isHidden)
+        assertEquals(0, dupCleanup.duplicateCount)
+
+        val watchedCleanup = OnlineFeedManager.applyCleanup(list, "hide_watched")
+        assertEquals(1, watchedCleanup.affectedCount)
+        assertTrue(ch2.isHidden)
+        assertFalse(ch3.isHidden)
+        assertEquals(2, watchedCleanup.hiddenCount)
+
+        val restore = OnlineFeedManager.applyCleanup(list, "show_indices", listOf(2))
+        assertEquals(1, restore.affectedCount)
+        assertFalse(ch2.isHidden)
     }
 }

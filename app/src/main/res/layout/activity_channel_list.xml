@@ -15,7 +15,8 @@
         android:background="#161B24"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="14dp">
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp">
 
         <Button
             android:id="@+id/btnBack"
@@ -25,7 +26,8 @@
             android:focusable="false"
             android:gravity="center"
             android:minWidth="82dp"
-            android:paddingHorizontal="12dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="⮌ 返回"
             android:textColor="#FFFFFF"
             android:textSize="14sp"
@@ -52,7 +54,8 @@
             android:background="@drawable/menu_button"
             android:focusable="false"
             android:gravity="center"
-            android:paddingHorizontal="12dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="🏷️ 調整"
             android:textColor="#93C5FD"
             android:textSize="13sp"
@@ -65,7 +68,8 @@
             android:background="@drawable/menu_button"
             android:focusable="false"
             android:gravity="center"
-            android:paddingHorizontal="12dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="➕ 新增"
             android:textColor="#34D399"
             android:textSize="13sp"
@@ -92,8 +96,10 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:focusable="false"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="8dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -119,32 +125,34 @@
         android:layout_height="1dp"
         android:background="#1E293B" />
 
-    <TextView
-        android:id="@+id/tvEmptyCategory"
+    <!-- 使用單一 FrameLayout 容器明確撐滿剩餘高度，確保 RecyclerView 與空分類提示不互搶權重 -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="center"
-        android:padding="24dp"
-        android:text="此分類目前尚無頻道\n請按遙控器 ◀ / ▶ 切換其他分類，或點右上角「➕ 新增」"
-        android:textColor="#94A3B8"
-        android:textSize="17sp"
-        android:visibility="gone" />
+        android:layout_weight="1">
 
-    <ListView
-        android:id="@+id/channelListView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:choiceMode="singleChoice"
-        android:clipToPadding="false"
-        android:descendantFocusability="blocksDescendants"
-        android:divider="#1E293B"
-        android:dividerHeight="6dp"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
-        android:listSelector="@android:color/transparent"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="10dp"
-        android:scrollbars="vertical" />
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/channelListView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:scrollbars="vertical" />
+
+        <TextView
+            android:id="@+id/tvEmptyCategory"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:padding="24dp"
+            android:text="此分類目前尚無頻道\n請按遙控器 ◀ / ▶ 切換其他分類，或點右上角「➕ 新增」"
+            android:textColor="#94A3B8"
+            android:textSize="17sp"
+            android:visibility="gone" />
+    </FrameLayout>
 </LinearLayout>

@@ -1,23 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/channelItemRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginBottom="6dp"
     android:background="@drawable/channel_item_selector"
-    android:clickable="false"
-    android:descendantFocusability="blocksDescendants"
-    android:duplicateParentState="true"
-    android:focusable="false"
-    android:minHeight="60dp"
-    android:paddingHorizontal="14dp"
-    android:paddingVertical="10dp">
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="62dp"
+    android:orientation="horizontal"
+    android:paddingStart="14dp"
+    android:paddingEnd="14dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
     <TextView
         android:id="@+id/channelFocusArrow"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_alignParentStart="true"
-        android:layout_centerVertical="true"
         android:layout_marginEnd="8dp"
         android:clickable="false"
         android:focusable="false"
@@ -31,37 +32,17 @@
         android:id="@+id/channelLogo"
         android:layout_width="40dp"
         android:layout_height="40dp"
-        android:layout_centerVertical="true"
         android:layout_marginEnd="14dp"
-        android:layout_toEndOf="@id/channelFocusArrow"
         android:clickable="false"
         android:contentDescription="頻道台標"
         android:focusable="false"
         android:scaleType="fitCenter" />
 
-    <TextView
-        android:id="@+id/channelPlayingTag"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_alignParentEnd="true"
-        android:layout_centerVertical="true"
-        android:layout_marginStart="8dp"
-        android:clickable="false"
-        android:focusable="false"
-        android:text="● 播放中"
-        android:textColor="#34D399"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_centerVertical="true"
-        android:layout_toEndOf="@id/channelLogo"
-        android:layout_toStartOf="@id/channelPlayingTag"
+        android:layout_weight="1"
         android:clickable="false"
-        android:duplicateParentState="true"
         android:focusable="false"
         android:orientation="vertical">
 
@@ -70,7 +51,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:clickable="false"
-            android:duplicateParentState="true"
             android:ellipsize="end"
             android:focusable="false"
             android:maxLines="1"
@@ -91,4 +71,30 @@
             android:textSize="12sp"
             android:visibility="gone" />
     </LinearLayout>
-</RelativeLayout>
+
+    <TextView
+        android:id="@+id/channelWatchedTag"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:text="✔ 已看過"
+        android:textColor="#FBBF24"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/channelPlayingTag"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:text="● 播放中"
+        android:textColor="#34D399"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</LinearLayout>

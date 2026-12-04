@@ -256,6 +256,41 @@
     };
   }
 
+  function findDuplicates(channelList) {
+    const list = Array.isArray(channelList) ? channelList : [];
+    const primaryByKey = new Map();
+    const firstAnyByKey = new Map();
+    list.forEach((item, idx) => {
+      const key = canonicalKey(item && item.url);
+      if (!key) return;
+      if (!firstAnyByKey.has(key)) firstAnyByKey.set(key, idx);
+      if (!item.isDeleted && !primaryByKey.has(key)) primaryByKey.set(key, idx);
+    });
+    const dupMap = new Map();
+    list.forEach((item, idx) => {
+      const key = canonicalKey(item && item.url);
+      if (!key) return;
+      const primary = primaryByKey.has(key) ? primaryByKey.get(key) : firstAnyByKey.get(key);
+      if (primary !== undefined && primary !== idx) {
+        dupMap.set(idx, primary);
+      }
+    });
+    return dupMap;
+  }
+
+  function removeDuplicates(channelList) {
+    const list = Array.isArray(channelList) ? channelList.map(item => ({ ...item })) : [];
+    const dupMap = findDuplicates(list);
+    let hiddenCount = 0;
+    dupMap.forEach((_primary, dupIdx) => {
+      if (!list[dupIdx].isDeleted) {
+        list[dupIdx].isDeleted = true;
+        hiddenCount++;
+      }
+    });
+    return { updatedList: list, hiddenCount };
+  }
+
   return {
     DEFAULT_FILENAME,
     PRESET_CATEGORIES,
@@ -266,6 +301,8 @@
     buildChannelEntry,
     canonicalKey,
     mergeIntoChannelList,
+    findDuplicates,
+    removeDuplicates,
     buildGistPayload,
     parseGistFileContent,
     buildStableRawUrl,

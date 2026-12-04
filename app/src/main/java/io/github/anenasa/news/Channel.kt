@@ -44,6 +44,12 @@ class Channel(
     @Volatile
     var isHidden: Boolean = false
     @Volatile
+    var isWatched: Boolean = false
+    @Volatile
+    var lastWatchedAt: Long = 0L
+    @Volatile
+    var source: String = if (isFromConfig) "config" else "manual"
+    @Volatile
     var okHttpHeaders: Headers
     @Volatile
     var time: Long = 0L

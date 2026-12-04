@@ -35,6 +35,9 @@ function renderCategoryChips() {
 async function initPopup() {
   renderCategoryChips();
   document.getElementById('videoCategory').addEventListener('input', renderCategoryChips);
+  document.getElementById('openManagerBtn').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('manager.html') });
+  });
   document.getElementById('openOptionsBtn').addEventListener('click', () => {
     chrome.runtime.openOptionsPage();
   });

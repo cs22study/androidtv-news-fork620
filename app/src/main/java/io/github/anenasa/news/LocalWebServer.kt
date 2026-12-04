@@ -95,6 +95,8 @@ object LocalWebServer {
         fun getOnlineFeedConfig(): Pair<String, Boolean> = "" to false
         fun onSaveOnlineFeedConfig(url: String, autoSync: Boolean): Boolean = false
         fun onSyncOnlineFeed(urlOverride: String? = null): OnlineFeedManager.MergeResult? = null
+        fun onToggleWatched(index: Int): Boolean? = null
+        fun onCleanupChannels(mode: String, indices: List<Int> = emptyList()): OnlineFeedManager.CleanupResult? = null
     }
 
     /**
@@ -285,7 +287,7 @@ object LocalWebServer {
                         put("status", "ok")
                         put("ip", localIp)
                         put("port", activePort)
-                        put("version", "6.2.6")
+                        put("version", BuildConfig.VERSION_NAME)
                         put("channelCount", channelCount)
                         put("currentChannelIndex", currentIdx)
                     }
@@ -295,6 +297,7 @@ object LocalWebServer {
                 // 頻道清單列表 API
                 method == "GET" && path == "/api/channels" -> {
                     val channels = webListener?.getChannelList() ?: emptyList()
+                    val dupMap = OnlineFeedManager.findDuplicateMap(channels)
                     val array = JSONArray()
                     channels.forEachIndexed { index, ch ->
                         val obj = JSONObject().apply {
@@ -302,6 +305,8 @@ object LocalWebServer {
                             put("uid", ch.uid)
                             put("name", ch.name)
                             put("url", ch.url)
+                            put("canonicalKey", OnlineFeedManager.extractCanonicalMediaKey(ch.url))
+                            put("duplicateOf", dupMap[index] ?: -1)
                             put("format", ch.format)
                             put("volume", ch.volume)
                             put("header", ch.header)
@@ -309,6 +314,9 @@ object LocalWebServer {
                             put("category", ch.effectiveCategory())
                             put("rawCategory", ch.category)
                             put("isHidden", ch.isHidden)
+                            put("isWatched", ch.isWatched)
+                            put("lastWatchedAt", ch.lastWatchedAt)
+                            put("source", ch.source)
                             put("isWebView", ch.isWebView)
                         }
                         array.put(obj)
@@ -756,6 +764,55 @@ object LocalWebServer {
                     }
                 }
 
+                // 切換「已看過」標記
+                method == "POST" && path == "/api/channel/toggle_watched" -> {
+                    val obj = JSONObject(body)
+                    val index = obj.optInt("index", -1)
+                    val resultState = webListener?.onToggleWatched(index)
+                    if (resultState == null) {
+                        sendError(socket, 400, "無效的頻道編號")
+                    } else {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("isWatched", resultState)
+                            put("message", if (resultState) "已標記為已看過" else "已標記為未看過")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    }
+                }
+
+                // 批次整理：比對重複網址隱藏 / 已看過隱藏 / 指定隱藏或恢復顯示
+                method == "POST" && path == "/api/channels/cleanup" -> {
+                    val obj = if (body.isBlank()) JSONObject() else JSONObject(body)
+                    val mode = obj.optString("mode", "")
+                    val idxArr = obj.optJSONArray("indices")
+                    val indices = ArrayList<Int>()
+                    if (idxArr != null) {
+                        for (i in 0 until idxArr.length()) {
+                            indices.add(idxArr.optInt(i, -1))
+                        }
+                    }
+                    val allowed = setOf("hide_duplicates", "hide_watched", "hide_indices", "show_indices", "unhide_all")
+                    if (!allowed.contains(mode)) {
+                        sendError(socket, 400, "不支援的整理模式：$mode")
+                        return
+                    }
+                    val res = webListener?.onCleanupChannels(mode, indices)
+                    if (res == null) {
+                        sendError(socket, 500, "整理執行失敗")
+                    } else {
+                        val resp = JSONObject().apply {
+                            put("status", "ok")
+                            put("affectedCount", res.affectedCount)
+                            put("duplicateCount", res.duplicateCount)
+                            put("watchedCount", res.watchedCount)
+                            put("hiddenCount", res.hiddenCount)
+                            put("message", "✅ 整理完成：異動 ${res.affectedCount} 個頻道")
+                        }
+                        sendResponse(socket, 200, "application/json; charset=utf-8", resp.toString().toByteArray())
+                    }
+                }
+
                 // 取得 cookies.txt
                 method == "GET" && path == "/api/cookies" -> {
                     val cookiesFile = File(appContext?.getExternalFilesDir(null), "cookies.txt")
@@ -1056,10 +1113,11 @@ object LocalWebServer {
 
 <div class="container">
   <div class="tabs">
-    <button class="tab-btn active" onclick="switchTab('channels')">📺 頻道管理</button>
-    <button class="tab-btn" onclick="switchTab('config')">📄 頻道清單 (config.txt)</button>
-    <button class="tab-btn" onclick="switchTab('cookies')">🍪 Cookies 授權</button>
-    <button class="tab-btn" onclick="switchTab('remote')">📱 手機虛擬遙控器</button>
+    <button class="tab-btn active" onclick="switchTab('channels', this)">📺 頻道管理</button>
+    <button class="tab-btn" onclick="switchTab('cleanup', this)">🧹 整理 / 查重 / 隱藏</button>
+    <button class="tab-btn" onclick="switchTab('config', this)">📄 頻道清單 (config.txt)</button>
+    <button class="tab-btn" onclick="switchTab('cookies', this)">🍪 Cookies 授權</button>
+    <button class="tab-btn" onclick="switchTab('remote', this)">📱 手機虛擬遙控器</button>
   </div>
 
   <!-- 分頁 1: 頻道管理 -->
@@ -1234,6 +1292,33 @@ object LocalWebServer {
       </div>
       <div id="webCategoryTabs" class="cat-tabs"></div>
       <div id="channelListContainer">載入中...</div>
+    </div>
+  </div>
+
+  <!-- 分頁 1.5: 線上收藏整理 / 重複網址比對 / 已看過影片隱藏 -->
+  <div id="tab-cleanup" style="display:none;">
+    <div class="card">
+      <h2>🧹 線上 YouTube 影片整理、比對重複與已看過隱藏</h2>
+      <p style="font-size:0.84rem; color:var(--text-sub); margin-bottom:12px;">
+        自動比對相同影片網址（包含 <code style="color:#93c5fd;">watch?v=</code>、<code style="color:#93c5fd;">youtu.be/</code>、<code style="color:#93c5fd;">/shorts/</code>），標示「✔ 已看過」與「☁️ 線上擴充新增」頻道，並提供安全的軟隱藏（隨時可取消隱藏恢復）。
+      </p>
+      <div id="cleanupSummaryRow" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px,1fr)); gap:8px; margin-bottom:14px;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+        <button class="btn btn-sm" style="background:#b45309; width:auto;" onclick="runCleanupBatch('hide_duplicates')">🔁 一鍵隱藏重複網址 (保留最前順位)</button>
+        <button class="btn btn-sm" style="background:#6d28d9; width:auto;" onclick="runCleanupBatch('hide_watched')">✔ 一鍵隱藏已看過影片</button>
+        <button class="btn btn-sm" style="background:#334155; width:auto;" onclick="loadChannels()">🔄 重新比對掃描</button>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+        <div id="cleanupFilterPills" class="cat-tabs" style="margin-bottom:0; flex:1;">
+          <span class="cat-pill active" data-filter="all" onclick="setCleanupFilter('all')">全部</span>
+          <span class="cat-pill" data-filter="duplicates" onclick="setCleanupFilter('duplicates')">🔁 重複網址</span>
+          <span class="cat-pill" data-filter="watched" onclick="setCleanupFilter('watched')">✔ 已看過</span>
+          <span class="cat-pill" data-filter="online" onclick="setCleanupFilter('online')">☁️ 線上擴充新增</span>
+          <span class="cat-pill" data-filter="hidden" onclick="setCleanupFilter('hidden')">🙈 已隱藏</span>
+        </div>
+        <input type="text" id="cleanupSearchInput" placeholder="🔎 搜尋影片名稱或網址..." oninput="renderCleanupTab()" style="width:220px; margin-bottom:0;">
+      </div>
+      <div id="cleanupListContainer">載入中...</div>
     </div>
   </div>
 
@@ -1470,13 +1555,14 @@ object LocalWebServer {
     setTimeout(() => t.classList.remove('show'), 2500);
   }
 
-  function switchTab(tab) {
+  function switchTab(tab, btnEl) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    event.target.classList.add('active');
-    ['channels', 'config', 'cookies', 'remote'].forEach(t => {
+    const targetBtn = btnEl || (typeof event !== 'undefined' && event && event.target);
+    if (targetBtn) targetBtn.classList.add('active');
+    ['channels', 'cleanup', 'config', 'cookies', 'remote'].forEach(t => {
       document.getElementById('tab-' + t).style.display = (t === tab ? 'block' : 'none');
     });
-    if (tab === 'channels') loadChannels();
+    if (tab === 'channels' || tab === 'cleanup') loadChannels();
     if (tab === 'config') loadConfigContent();
     if (tab === 'cookies') loadCookiesContent();
   }
@@ -1675,6 +1761,7 @@ object LocalWebServer {
         document.getElementById('channelCount').innerText = allChannels.length;
         loadCategories();
         renderChannelList();
+        renderCleanupTab();
         if (anchorUid) {
           const anchoredEl = document.querySelector('#channelListContainer .channel-item[data-uid="' + CSS.escape(anchorUid) + '"]');
           if (anchoredEl) {
@@ -2403,6 +2490,112 @@ object LocalWebServer {
       }
       showToast('❌ 同步連線失敗: ' + err);
     });
+  }
+
+  let cleanupFilter = 'all';
+
+  function setCleanupFilter(filterName) {
+    cleanupFilter = filterName || 'all';
+    document.querySelectorAll('#cleanupFilterPills .cat-pill').forEach(el => {
+      el.classList.toggle('active', el.getAttribute('data-filter') === cleanupFilter);
+    });
+    renderCleanupTab();
+  }
+
+  function renderCleanupTab() {
+    const summaryEl = document.getElementById('cleanupSummaryRow');
+    const listEl = document.getElementById('cleanupListContainer');
+    if (!summaryEl || !listEl) return;
+
+    const total = allChannels.length;
+    const onlineCnt = allChannels.filter(c => c.source === 'online').length;
+    const dupVisibleCnt = allChannels.filter(c => c.duplicateOf >= 0 && !c.isHidden).length;
+    const watchedVisibleCnt = allChannels.filter(c => c.isWatched && !c.isHidden).length;
+    const hiddenCnt = allChannels.filter(c => c.isHidden).length;
+
+    summaryEl.innerHTML =
+      '<div style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:10px;"><div style="font-size:0.75rem;color:#94a3b8;">總頻道數</div><div style="font-size:1.25rem;font-weight:700;">' + total + '</div></div>' +
+      '<div style="background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:10px;"><div style="font-size:0.75rem;color:#93c5fd;">☁️ 線上擴充</div><div style="font-size:1.25rem;font-weight:700;color:#60a5fa;">' + onlineCnt + '</div></div>' +
+      '<div style="background:#0f172a;border:1px solid #78350f;border-radius:8px;padding:10px;"><div style="font-size:0.75rem;color:#fcd34d;">🔁 未隱藏重複</div><div style="font-size:1.25rem;font-weight:700;color:#fbbf24;">' + dupVisibleCnt + '</div></div>' +
+      '<div style="background:#0f172a;border:1px solid #4c1d95;border-radius:8px;padding:10px;"><div style="font-size:0.75rem;color:#ddd6fe;">✔ 未隱藏已看</div><div style="font-size:1.25rem;font-weight:700;color:#c084fc;">' + watchedVisibleCnt + '</div></div>' +
+      '<div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;"><div style="font-size:0.75rem;color:#94a3b8;">🙈 已隱藏</div><div style="font-size:1.25rem;font-weight:700;color:#94a3b8;">' + hiddenCnt + '</div></div>';
+
+    const query = (document.getElementById('cleanupSearchInput')?.value || '').trim().toLowerCase();
+    const filtered = allChannels.filter(c => {
+      if (cleanupFilter === 'duplicates' && !(c.duplicateOf >= 0)) return false;
+      if (cleanupFilter === 'watched' && !c.isWatched) return false;
+      if (cleanupFilter === 'online' && c.source !== 'online') return false;
+      if (cleanupFilter === 'hidden' && !c.isHidden) return false;
+      if (query) {
+        const hay = ((c.name || '') + ' ' + (c.url || '') + ' ' + (c.canonicalKey || '')).toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div style="padding:20px; text-align:center; color:#94a3b8;">目前篩選條件下無符合項目</div>';
+      return;
+    }
+
+    let html = '';
+    filtered.forEach(ch => {
+      const badges = [];
+      if (ch.source === 'online') badges.push('<span class="tag-chip" style="border-color:#0284c7;color:#7dd3fc;">☁️ 線上</span>');
+      if (ch.duplicateOf >= 0) badges.push('<span class="tag-chip" style="background:#78350f;border-color:#d97706;color:#fef3c7;">🔁 重複於 #' + ch.duplicateOf + '</span>');
+      if (ch.isWatched) badges.push('<span class="tag-chip" style="background:#4c1d95;border-color:#8b5cf6;color:#ede9fe;">✔ 已看過</span>');
+      if (ch.isHidden) badges.push('<span class="tag-chip" style="background:#334155;color:#cbd5e1;">🙈 已隱藏</span>');
+
+      html += '<div class="channel-item" style="' + (ch.isHidden ? 'opacity:0.65;' : '') + '">' +
+        '<div class="channel-main">' +
+          buildLogoBadgeHtml(ch) +
+          '<div class="channel-meta">' +
+            '<div class="channel-title">' + ch.index + '. ' + escapeHtml(ch.name) + ' ' + badges.join(' ') + '</div>' +
+            '<div class="channel-url">' + escapeHtml(ch.url) + (ch.canonicalKey && ch.canonicalKey !== ch.url ? ' <span style="color:#60a5fa;">[' + escapeHtml(ch.canonicalKey) + ']</span>' : '') + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="channel-actions">' +
+          '<button class="btn btn-sm" style="background:' + (ch.isWatched ? '#6d28d9' : '#1e293b') + ';" onclick="toggleWatched(' + ch.index + ')">' + (ch.isWatched ? '已看' : '未看') + '</button>' +
+          '<button class="btn btn-sm" style="background:' + (ch.isHidden ? '#059669' : '#475569') + ';" onclick="toggleHidden(' + ch.index + ')">' + (ch.isHidden ? '👁️ 恢復顯示' : '🙈 隱藏') + '</button>' +
+          '<button class="btn btn-sm" onclick="playChannel(' + ch.index + ')">▶ 播放</button>' +
+        '</div>' +
+      '</div>';
+    });
+    listEl.innerHTML = html;
+  }
+
+  function toggleWatched(idx) {
+    fetch('/api/channel/toggle_watched', {
+      method: 'POST',
+      body: JSON.stringify({ index: idx })
+    })
+    .then(r => r.json())
+    .then(data => {
+      showToast(data.message || '已更新觀看狀態');
+      loadChannels();
+    })
+    .catch(e => showToast('更新失敗: ' + e));
+  }
+
+  function runCleanupBatch(mode) {
+    const confirmMsg = mode === 'hide_duplicates'
+      ? '將自動比對相同網址與相同 YouTube 影片，保留排序最前面那一台，並將其餘重複項目設為隱藏（可隨時恢復），確定執行嗎？'
+      : '將把所有「✔ 已看過」的頻道設為隱藏（可隨時在總整理或 Web 後台恢復），確定執行嗎？';
+    if (!confirm(confirmMsg)) return;
+    fetch('/api/channels/cleanup', {
+      method: 'POST',
+      body: JSON.stringify({ mode })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'ok') {
+        showToast(data.message || '整理完成！');
+        loadChannels();
+      } else {
+        alert(data.message || '整理失敗');
+      }
+    })
+    .catch(e => showToast('整理連線失敗: ' + e));
   }
 
   // 初始載入

@@ -85,22 +85,24 @@ jobs:
 
       - name: Prepare APK Outputs
         run: |
+          APP_VER=$(tr -d '[:space:]' < VERSION)
+          echo "Packaging APKs for version: v${APP_VER}"
           mkdir -p release_apk
           echo "Scanning generated release APKs:"
           find app/build/outputs/apk/release/ -name "*.apk"
           
           # Copy universal APK
-          find app/build/outputs/apk/release/ -name "*universal*.apk" -exec cp {} release_apk/androidtv-news-fork620-universal-release.apk \; || true
+          find app/build/outputs/apk/release/ -name "*universal*.apk" -exec cp {} "release_apk/androidtv-news-fork620-v${APP_VER}-universal-release.apk" \; || true
           
           # Copy 32-bit armeabi-v7a APK (for OPPO R11s Plus / Xiaomi Box S)
-          find app/build/outputs/apk/release/ -name "*armeabi-v7a*.apk" -exec cp {} release_apk/androidtv-news-fork620-armeabi-v7a-release.apk \; || true
+          find app/build/outputs/apk/release/ -name "*armeabi-v7a*.apk" -exec cp {} "release_apk/androidtv-news-fork620-v${APP_VER}-armeabi-v7a-release.apk" \; || true
           
           # Copy 64-bit arm64-v8a APK (for modern OPPO phones / 64-bit devices)
-          find app/build/outputs/apk/release/ -name "*arm64-v8a*.apk" -exec cp {} release_apk/androidtv-news-fork620-arm64-v8a-release.apk \; || true
+          find app/build/outputs/apk/release/ -name "*arm64-v8a*.apk" -exec cp {} "release_apk/androidtv-news-fork620-v${APP_VER}-arm64-v8a-release.apk" \; || true
           
           # Fallback if universal wasn't captured
-          if [ ! -f release_apk/androidtv-news-fork620-universal-release.apk ]; then
-            find app/build/outputs/apk/release/ -name "*.apk" | head -n 1 | xargs -I {} cp {} release_apk/androidtv-news-fork620-universal-release.apk
+          if [ ! -f "release_apk/androidtv-news-fork620-v${APP_VER}-universal-release.apk" ]; then
+            find app/build/outputs/apk/release/ -name "*.apk" | head -n 1 | xargs -I {} cp {} "release_apk/androidtv-news-fork620-v${APP_VER}-universal-release.apk"
           fi
 
           echo "Final APK deliverables:"
@@ -120,29 +122,29 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v6.2.7
-          name: 新聞直播 Fork620 APP v6.2.7 正式版 (GitHub Secret Gist 線上收藏同步 / Chrome 擴充元件支援)
+          tag_name: v6.2.8
+          name: 新聞直播 Fork620 APP v6.2.8 正式版 (修復頻道總覽空白顯示 / Web與Chrome查重已看隱藏後台 / 版本化APK命名)
           body: |
-            ## 📺 新聞直播 Fork620 APP v6.2.7 - 多設備多架構相容安裝包
+            ## 📺 新聞直播 Fork620 APP v6.2.8 - 多設備多架構相容安裝包
 
-            本版本正式加入 **GitHub Secret Gist 零成本線上收藏與 Chrome 擴充元件同步架構**：平時在電腦瀏覽 YouTube 遇到不錯的短劇、學習、生活、AI 應用影片時，即使電視未開機，也能先透過專案內附的 Chrome 擴充元件一鍵收藏至您的 Secret Gist；打開電視 APP 後即可於開機自動或一鍵增量下載至播放清單，同時完整保留既有前排排序！
+            本版本針對模擬器與小米盒子實測回饋，徹底修復頻道總覽僅顯示分類數量卻無頻道列表之問題，並新增線上 YouTube 影片查重、已看過標記與軟隱藏整理後台（且自本版本起所有釋出 APK 檔名均直接包含版本號）：
 
             ---
             ### 📥 設備安裝對照表與下載推薦：
 
             | 設備類型 | 設備代表範例 | 推薦下載檔案 | 下載連結 | 說明 |
             | :--- | :--- | :--- | :--- | :--- |
-            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
-            | 📱 **舊款手機 / 32位元電視** | **OPPO R11s Plus (Android 7.1.1)**、32位元小米盒子 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-armeabi-v7a-release.apk) | 解決 ColorOS 擋除錯版與舊系統解析問題 |
-            | 🚀 **新版旗艦手機** | **OPPO 新版手機 (Android 12~15)**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-arm64-v8a-release.apk) | 純 64 位元優化，運行速度更快體積更小 |
-            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
+            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
+            | 📱 **舊款手機 / 32位元電視** | **OPPO R11s Plus (Android 7.1.1)**、32位元小米盒子 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk) | 解決 ColorOS 擋除錯版與舊系統解析問題 |
+            | 🚀 **新版旗艦手機** | **OPPO 新版手機 (Android 12~15)**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk) | 純 64 位元優化，運行速度更快體積更小 |
+            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
 
             ---
-            ### ✨ v6.2.7 重大更新內容：
-            1. **🧩 Chrome 擴充元件 (`chrome-extension/`)**：Manifest V3 擴充元件，瀏覽 YouTube 時自動抓取影片標題、正規化網址與縮圖台標，支援 `短劇`、`學習`、`生活`、`AI應用` 等分類標籤一鍵寫入您的 GitHub Secret Gist (`youtube_favorites.json`)。
-            2. **☁️ 電視端線上清單同步 (`OnlineFeedManager`)**：支援透過 Secret Gist URL / Gist ID（直連 Gist API 免 CDN 快取延遲）與一般 JSON / CSV 網址下載新收藏，並採用安全增量合併策略，只於清單後方追加新頻道並自動註冊新分類，絕不打亂前排自訂順序。
-            3. **⚙️ 三重操作入口**：左側選單「☁️ 下載線上收藏」、系統設定（線上清單網址與啟動自動同步開關）、以及 Web 同網段管理後台「☁️ 線上收藏清單同步」卡片（`/api/online_feed`）。
-            4. **承襲 v6.2.6 核心功能**：點播進度條與暫停/繼續、0.5x~2x 倍速、關於 APP 與手動更新、Web 批次匯編、原地排號與分類種類管理。
+            ### ✨ v6.2.8 重大更新內容：
+            1. **📺 修復頻道總覽清單空白（全面改用 `RecyclerView`）**：解決原 `ListView` 在部分電視盒與模擬器（如 BlueStacks、小米盒子）出現只顯示分類膠囊數量、底下頻道列無法渲染的問題；重構為 `RecyclerView` + `FrameLayout` + 水平 `LinearLayout` 項目，清楚呈現台標、名稱、分類標籤、`✔ 已看過` 與 `● 播放中`，並新增「👁️ 隱藏此頻道」選項。
+            2. **🧹 同網段 Web 後台「整理 / 查重 / 隱藏」分頁**：自動以 YouTube 影片規範鍵比對重複網址（支援 `watch?v=`、`youtu.be/`、`/shorts/`、`/live/`），標示「✔ 已看過」與「☁️ 線上擴充」，提供一鍵隱藏重複網址（保留最前順位）、一鍵隱藏已看過影片與逐筆恢復顯示。
+            3. **🧩 Chrome 擴充元件內建「📋 雲端收藏總管 (`manager.html`)」與 Token 顯示切換**：電腦不需開啟電視即可管理 Secret Gist 收藏，支援篩選與一鍵隱藏重複 YouTube 影片；Gist 設定頁新增「👁️ 顯示 Token」安全切換按鈕方便查閱備份。
+            4. **📦 版本化 APK 檔名規範**：自 `v6.2.8` 起自動於釋出 APK 檔名嵌入版號（如 `androidtv-news-fork620-v6.2.8-universal-release.apk`），便於多版本下載保存與辨識。
           draft: false
           prerelease: false
           files: release_apk/*.apk

@@ -54,6 +54,8 @@
 | `POST` | `/api/channel/add` | 快速新增自訂頻道（支援 `logo` 與 `category`）並即時切換至該台 |
 | `POST` | `/api/channel/update` | 編輯更新頻道名稱、網址、台標 Logo、分類標籤與串流參數 |
 | `POST` | `/api/channel/toggle_favorite` | 一鍵切換頻道的「自訂喜愛」分類標籤 |
+| `POST` | `/api/channel/toggle_watched` | 手動切換頻道的「✔ 已看過 / 未看過」狀態 |
+| `POST` | `/api/channels/cleanup` | 批次整理：比對重複網址一鍵隱藏 (`hide_duplicates`)、隱藏已看過影片 (`hide_watched`)、批次隱藏/恢復顯示 |
 | `POST` | `/api/channel/play` | 依 `index` 指令切換電視播放頻道 |
 | `POST` | `/api/channel/toggle_hidden` | 切換頻道軟隱藏/顯示狀態 |
 | `GET` | `/api/config` | 讀取目前的 `config.txt` 原始 JSON |

@@ -34,4 +34,7 @@ data class CustomChannel(
     val customLogo: String = "",
     val customCategory: String = "",
     val uid: String = "",
+    val isWatched: Boolean = false,
+    val lastWatchedAt: Long = 0L,
+    val source: String = "",
 )

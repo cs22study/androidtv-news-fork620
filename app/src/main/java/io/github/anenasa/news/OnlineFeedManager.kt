@@ -20,6 +20,13 @@ object OnlineFeedManager {
         val newCategoriesAdded: List<String>
     )
 
+    data class CleanupResult(
+        val affectedCount: Int,
+        val duplicateCount: Int,
+        val watchedCount: Int,
+        val hiddenCount: Int
+    )
+
     private val GIST_ID_REGEX = Regex("^[a-fA-F0-9]{20,40}$")
     private val YT_ID_REGEX = Regex("^[A-Za-z0-9_-]{6,20}$")
 
@@ -369,6 +376,7 @@ object OnlineFeedManager {
                     header = item.header
                     logo = item.logo
                     category = item.category
+                    source = "online"
                 }
                 existing.add(ch)
                 byKey[key] = ch
@@ -382,6 +390,98 @@ object OnlineFeedManager {
             updatedMetaCount = updatedMeta,
             skippedCount = skipped,
             newCategoriesAdded = newCats
+        )
+    }
+
+    /**
+     * 比對所有頻道的規範化媒體識別鍵（含 YouTube 各種短網址/參數變體），
+     * 回傳「重複頻道索引 -> 優先保留之原頻道索引」的對照表。
+     */
+    fun findDuplicateMap(channels: List<Channel>): Map<Int, Int> {
+        val firstVisibleByKey = HashMap<String, Int>()
+        val firstAnyByKey = HashMap<String, Int>()
+        for (i in channels.indices) {
+            val key = extractCanonicalMediaKey(channels[i].url)
+            if (key.isEmpty()) continue
+            if (!firstAnyByKey.containsKey(key)) {
+                firstAnyByKey[key] = i
+            }
+            if (!channels[i].isHidden && !firstVisibleByKey.containsKey(key)) {
+                firstVisibleByKey[key] = i
+            }
+        }
+        val dupMap = LinkedHashMap<Int, Int>()
+        for (i in channels.indices) {
+            val key = extractCanonicalMediaKey(channels[i].url)
+            if (key.isEmpty()) continue
+            val primaryIdx = firstVisibleByKey[key] ?: firstAnyByKey[key] ?: continue
+            if (primaryIdx != i) {
+                dupMap[i] = primaryIdx
+            }
+        }
+        return dupMap
+    }
+
+    /**
+     * 執行安全的批次整理 / 軟隱藏（符合原則 3：不物理刪除設定，只切換 isHidden）。
+     */
+    fun applyCleanup(
+        channels: MutableList<Channel>,
+        mode: String,
+        indices: List<Int> = emptyList()
+    ): CleanupResult {
+        val dupMap = findDuplicateMap(channels)
+        var affected = 0
+        when (mode) {
+            "hide_duplicates" -> {
+                for (dupIdx in dupMap.keys) {
+                    if (!channels[dupIdx].isHidden) {
+                        channels[dupIdx].isHidden = true
+                        affected++
+                    }
+                }
+            }
+            "hide_watched" -> {
+                for (ch in channels) {
+                    if (ch.isWatched && !ch.isHidden) {
+                        ch.isHidden = true
+                        affected++
+                    }
+                }
+            }
+            "hide_indices" -> {
+                for (idx in indices) {
+                    if (idx in channels.indices && !channels[idx].isHidden) {
+                        channels[idx].isHidden = true
+                        affected++
+                    }
+                }
+            }
+            "show_indices" -> {
+                for (idx in indices) {
+                    if (idx in channels.indices && channels[idx].isHidden) {
+                        channels[idx].isHidden = false
+                        affected++
+                    }
+                }
+            }
+            "unhide_all" -> {
+                for (ch in channels) {
+                    if (ch.isHidden) {
+                        ch.isHidden = false
+                        affected++
+                    }
+                }
+            }
+        }
+        val remainingDups = findDuplicateMap(channels).keys.count { !channels[it].isHidden }
+        val watchedCount = channels.count { it.isWatched }
+        val hiddenCount = channels.count { it.isHidden }
+        return CleanupResult(
+            affectedCount = affected,
+            duplicateCount = remainingDups,
+            watchedCount = watchedCount,
+            hiddenCount = hiddenCount
         )
     }
 }

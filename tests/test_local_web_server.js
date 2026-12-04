@@ -576,7 +576,11 @@ async function runMockServerTests() {
     const gradlePath = path.join(__dirname, '..', 'app', 'build.gradle.kts');
     const gradleContent = fs.readFileSync(gradlePath, 'utf8');
     assert.ok(gradleContent.includes(`versionName = "${version}"`), 'build.gradle.kts 的 versionName 必須與 VERSION 一致');
-    assert.ok(gradleContent.includes('versionCode = 60270'), 'build.gradle.kts 的 versionCode 必須遞增至 60270');
+    assert.ok(gradleContent.includes('versionCode = 60280'), 'build.gradle.kts 的 versionCode 必須遞增至 60280');
+
+    const workflowContent = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'build-apk.yml'), 'utf8');
+    assert.ok(workflowContent.includes('androidtv-news-fork620-v${APP_VER}-universal-release.apk'), 'CI Release 輸出 APK 檔名必須包含版本號');
+    assert.ok(workflowContent.includes('tag_name: v' + version), 'workflow tag_name 必須與 VERSION 一致');
   });
 
   // 測試 8: 金鑰完整性檢驗
@@ -587,11 +591,11 @@ async function runMockServerTests() {
     assert.ok(stats.size > 1000, 'keystore.jks 檔案必須大於 1KB');
   });
 
-  // 測試 9: 頻道總表選台防呆與觸發機制檢驗 (解決小米盒子s選點無反應問題)
-  it('選台邏輯：ChannelListActivity 正式移除 itemsCanFocus 衝突並提供三重觸發', () => {
+  // 測試 9: 頻道總表選台防呆與 RecyclerView 觸發機制檢驗
+  it('選台邏輯：ChannelListActivity 採用 RecyclerView + LinearLayoutManager 並提供點擊與遙控器選台', () => {
     const activityPath = path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'ChannelListActivity.kt');
     const activityCode = fs.readFileSync(activityPath, 'utf8');
-    assert.ok(activityCode.includes('itemsCanFocus = false'), 'ChannelListActivity 必須設置 itemsCanFocus = false 防止按鍵攔截');
+    assert.ok(activityCode.includes('RecyclerView') && activityCode.includes('LinearLayoutManager'), 'ChannelListActivity 必須採用 RecyclerView 與 LinearLayoutManager 避免 ListView 高度測量空白');
     assert.ok(activityCode.includes('selectChannel('), '必須包含 selectChannel 統一結算函式');
     assert.ok(activityCode.includes('KEYCODE_DPAD_CENTER'), '必須攔截 DPAD_CENTER 實體鍵點選');
   });
@@ -789,10 +793,10 @@ async function runMockServerTests() {
     assert.ok(mainActCode.includes('anenasa') && mainActCode.includes('showManualUpdateDialog'), '關於 APP 必須包含原作者致謝與手動更新功能');
   });
 
-  // 測試 21: v6.2.6 回饋 #3, #4 & #5 - 總表 RelativeLayout 修復、智慧分類與 Web 批次匯編/分類管理
-  it('v6.2.6 回饋 #3, #4, #5：總表顯示修復、智慧分類、批次匯編、原地排號與分類種類設定', () => {
+  // 測試 21: v6.2.6~v6.2.8 - 總表 RecyclerView + LinearLayout 項目修復、智慧分類與 Web 批次匯編/分類管理
+  it('頻道總表與後台管理：總表顯示修復、智慧分類、批次匯編、原地排號與分類種類設定', () => {
     const itemXml = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'res', 'layout', 'mylistview.xml'), 'utf8');
-    assert.ok(itemXml.includes('<RelativeLayout') && itemXml.includes('channelTitle'), 'mylistview.xml 必須採用 RelativeLayout 防止列表標題寬度壓縮隱形');
+    assert.ok(itemXml.includes('<LinearLayout') && itemXml.includes('channelTitle') && itemXml.includes('channelItemRoot'), 'mylistview.xml 必須採用乾淨水平 LinearLayout 防止各型號電視/模擬器文字寬度壓縮隱形');
 
     const listActCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'ChannelListActivity.kt'), 'utf8');
     assert.ok(listActCode.includes('showManageChannelDialog(') && listActCode.includes('launchAddChannel('), 'ChannelListActivity 必須允許在各分類中調整與新增頻道');
@@ -879,8 +883,29 @@ async function runMockServerTests() {
 
     const popupHtml = fs.readFileSync(path.join(__dirname, '..', 'chrome-extension', 'popup.html'), 'utf8');
     const optionsHtml = fs.readFileSync(path.join(__dirname, '..', 'chrome-extension', 'options.html'), 'utf8');
-    assert.ok(!popupHtml.includes('onclick=') && !optionsHtml.includes('onclick='), 'MV3 HTML 不可包含 inline onclick');
-    assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(popupHtml) && !/<script(?![^>]*\bsrc=)[^>]*>/i.test(optionsHtml), 'MV3 HTML 不可包含 inline <script>');
+    const managerHtml = fs.readFileSync(path.join(__dirname, '..', 'chrome-extension', 'manager.html'), 'utf8');
+    assert.ok(!popupHtml.includes('onclick=') && !optionsHtml.includes('onclick=') && !managerHtml.includes('onclick='), 'MV3 HTML 不可包含 inline onclick');
+    assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(popupHtml) && !/<script(?![^>]*\bsrc=)[^>]*>/i.test(optionsHtml) && !/<script(?![^>]*\bsrc=)[^>]*>/i.test(managerHtml), 'MV3 HTML 不可包含 inline <script>');
+
+    const dupResult = gistClient.removeDuplicates([
+      gistClient.buildChannelEntry({ name: 'A1', url: 'https://www.youtube.com/watch?v=same9999', category: '學習' }),
+      gistClient.buildChannelEntry({ name: 'A2', url: 'https://youtu.be/same9999?t=30', category: 'AI應用' }),
+      gistClient.buildChannelEntry({ name: 'B1', url: 'https://www.youtube.com/watch?v=uniq8888', category: '短劇' })
+    ]);
+    assert.strictEqual(dupResult.hiddenCount, 1);
+    assert.strictEqual(dupResult.updatedList[0].isDeleted, false);
+    assert.strictEqual(dupResult.updatedList[1].isDeleted, true);
+    assert.strictEqual(dupResult.updatedList[2].isDeleted, false);
+  });
+
+  // 測試 24: 整理 / 查重 / 已看過隱藏後台端點與 Web UI 檢查
+  it('線上清單整理後台：Web /api/channel/toggle_watched、/api/channels/cleanup 與整理分頁完整性', () => {
+    const webServerCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'LocalWebServer.kt'), 'utf8');
+    assert.ok(webServerCode.includes('/api/channel/toggle_watched') && webServerCode.includes('/api/channels/cleanup'), 'LocalWebServer 必須提供 toggle_watched 與 cleanup API');
+    assert.ok(webServerCode.includes('tab-cleanup') && webServerCode.includes('runCleanupBatch('), 'Web 後台必須提供 🧹 整理 / 查重 / 隱藏 分頁與批次整理函式');
+
+    const onlineMgrCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'OnlineFeedManager.kt'), 'utf8');
+    assert.ok(onlineMgrCode.includes('fun findDuplicateMap(') && onlineMgrCode.includes('fun applyCleanup('), 'OnlineFeedManager 必須提供重複網址比對與批次軟隱藏函式');
   });
 
   await new Promise(resolve => server.close(resolve));

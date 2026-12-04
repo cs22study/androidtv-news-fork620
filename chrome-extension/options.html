@@ -37,7 +37,10 @@
     </div>
 
     <label for="githubToken">GitHub Token (僅需 gist 權限)</label>
-    <input type="password" id="githubToken" placeholder="ghp_... 或 github_pat_...">
+    <div class="row" style="align-items:center;">
+      <input type="password" id="githubToken" placeholder="ghp_... 或 github_pat_..." style="flex:1; margin-bottom:0;">
+      <button type="button" class="btn btn-sub" id="toggleTokenVisBtn" style="white-space:nowrap;">👁️ 顯示 Token</button>
+    </div>
 
     <label for="gistId">Secret Gist ID 或完整 Gist 網址</label>
     <input type="text" id="gistId" placeholder="例如：a1b2c3d4e5f6... 或 https://gist.github.com/...">
@@ -49,6 +52,7 @@
       <button type="button" class="btn btn-accent" id="saveSettingsBtn">💾 儲存設定</button>
       <button type="button" class="btn" id="createGistBtn">✨ 一鍵建立 Secret Gist</button>
       <button type="button" class="btn btn-sub" id="testConnBtn">🔍 測試讀取清單</button>
+      <button type="button" class="btn btn-sub" id="openManagerBtn">📋 整理雲端清單 (查重/隱藏)</button>
     </div>
 
     <div id="feedUrlSection" style="display:none; margin-top: 16px; padding-top: 14px; border-top: 1px solid #232f48;">

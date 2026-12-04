@@ -169,6 +169,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+            data.getStringArrayExtra("hiddenUids")?.forEach { uid ->
+                channel.firstOrNull { it.uid == uid }?.let { ch ->
+                    ch.isHidden = true
+                    changed = true
+                }
+            }
             @Suppress("DEPRECATION")
             val addedBundles = data.getParcelableArrayListExtra<Bundle>("addedChannels")
             addedBundles?.forEach { b ->
@@ -442,6 +448,7 @@ class MainActivity : AppCompatActivity() {
                     Player.STATE_ENDED -> {
                         if (channelNum in channel.indices && isCurrentPlaybackVod()) {
                             saveVodPosition(channel[channelNum].url, 0L)
+                            markChannelWatched(channelNum)
                         }
                         channel[channelNum].clearVideo()
                         play(channelNum)
@@ -683,6 +690,11 @@ class MainActivity : AppCompatActivity() {
                     ch.isHidden = customChannelObject.isHidden
                     ch.logo = customChannelObject.customLogo
                     ch.category = customChannelObject.customCategory
+                    ch.isWatched = customChannelObject.isWatched
+                    ch.lastWatchedAt = customChannelObject.lastWatchedAt
+                    if (customChannelObject.source.isNotEmpty()) {
+                        ch.source = customChannelObject.source
+                    }
                     if (customChannelObject.uid.isNotEmpty()) {
                         ch.uid = customChannelObject.uid
                     }
@@ -710,6 +722,9 @@ class MainActivity : AppCompatActivity() {
                     isHidden = it.isHidden
                     logo = it.customLogo
                     category = it.customCategory
+                    isWatched = it.isWatched
+                    lastWatchedAt = it.lastWatchedAt
+                    source = it.source.ifBlank { "manual" }
                 }
                 channel.add(ch)
             }
@@ -867,10 +882,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun markChannelWatched(index: Int) {
+        val ch = channel.getOrNull(index) ?: return
+        val wasWatched = ch.isWatched
+        ch.isWatched = true
+        ch.lastWatchedAt = System.currentTimeMillis()
+        if (!wasWatched) {
+            saveSettings()
+        }
+    }
+
     private fun persistCurrentVodPosition() {
         if (channelNum in channel.indices && isCurrentPlaybackVod()) {
             val pos = player.currentPosition
             val dur = player.duration
+            if (pos >= 30_000L || (dur > 0L && pos * 100L >= dur * 80L)) {
+                markChannelWatched(channelNum)
+            }
             if (VodPlaybackHelper.shouldResumeVod(pos, dur)) {
                 saveVodPosition(channel[channelNum].url, pos)
             } else if (dur > 0L && pos >= dur - VodPlaybackHelper.RESUME_END_MARGIN_MS) {
@@ -1336,12 +1364,14 @@ class MainActivity : AppCompatActivity() {
         ChannelOrderManager.assignUids(channel)
         val nameArray = arrayOfNulls<String>(channel.size)
         val isHiddenArray = BooleanArray(channel.size)
+        val isWatchedArray = BooleanArray(channel.size)
         val logoArray = arrayOfNulls<String>(channel.size)
         val categoryArray = arrayOfNulls<String>(channel.size)
         val uidArray = arrayOfNulls<String>(channel.size)
         for (i in channel.indices) {
             nameArray[i] = channel[i].name
             isHiddenArray[i] = channel[i].isHidden
+            isWatchedArray[i] = channel[i].isWatched
             logoArray[i] = channel[i].logo
             categoryArray[i] = channel[i].effectiveCategory()
             uidArray[i] = channel[i].uid
@@ -1349,6 +1379,7 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(this, ChannelListActivity::class.java).apply {
             putExtra("nameArray", nameArray)
             putExtra("isHiddenArray", isHiddenArray)
+            putExtra("isWatchedArray", isWatchedArray)
             putExtra("logoArray", logoArray)
             putExtra("categoryArray", categoryArray)
             putExtra("uidArray", uidArray)
@@ -1786,6 +1817,35 @@ class MainActivity : AppCompatActivity() {
                     syncOnlineFeed(urlOverride, silent = false)
                 }
             }
+
+            override fun onToggleWatched(index: Int): Boolean? {
+                if (index !in channel.indices) return null
+                return runBlocking(Dispatchers.Main) {
+                    val ch = channel[index]
+                    ch.isWatched = !ch.isWatched
+                    if (ch.isWatched) {
+                        ch.lastWatchedAt = System.currentTimeMillis()
+                    }
+                    saveSettings()
+                    ch.isWatched
+                }
+            }
+
+            override fun onCleanupChannels(mode: String, indices: List<Int>): OnlineFeedManager.CleanupResult {
+                return runBlocking(Dispatchers.Main) {
+                    val res = OnlineFeedManager.applyCleanup(channel, mode, indices)
+                    if (res.affectedCount > 0) {
+                        saveSettings()
+                        val msg = when (mode) {
+                            "hide_duplicates" -> "🧹 已隱藏 ${res.affectedCount} 個重複網址頻道！"
+                            "hide_watched" -> "🙈 已隱藏 ${res.affectedCount} 個已看過影片！"
+                            else -> "✅ 已批次更新 ${res.affectedCount} 個頻道顯示狀態"
+                        }
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    res
+                }
+            }
         })
     }
 
@@ -2159,7 +2219,10 @@ class MainActivity : AppCompatActivity() {
             isHidden = ch.isHidden,
             customLogo = ch.customLogo,
             customCategory = ch.customCategory,
-            uid = ch.uid
+            uid = ch.uid,
+            isWatched = ch.isWatched,
+            lastWatchedAt = ch.lastWatchedAt,
+            source = ch.source
         )
 
         val jsonString = buildJsonObject {

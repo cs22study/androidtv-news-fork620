@@ -1,19 +1,19 @@
-# 新聞直播 Fork620 - 多架構相容安裝檔與下載指引 (v6.2.7)
+# 新聞直播 Fork620 - 多架構相容安裝檔與下載指引 (v6.2.8)
 
 ## 1. 設備相容性與專屬版本對照表
 
 本專案支援全系列 Android 設備，涵蓋舊版 Android 7.1.1 手機、現代 Android 12~15 旗艦機、Google TV / 小米盒子電視盒，以及 PC 電腦模擬器。
 
-**✨ 重要重大升級 (v6.2.4 ~ v6.2.7)**：本版本啟用專屬 Application ID（`io.github.cs22study.newsfork620`），與原作者版本完全隔離獨立；於 v6.2.6 加入點播暫停/繼續播放、關於 APP 與 Web 批次匯編分類管理；於 **v6.2.7 正式加入 GitHub Secret Gist 線上收藏與 Chrome 擴充元件同步**，電腦看到 YouTube 好影片隨時一鍵加入收藏，電視開啟即可增量匯入播放！
+**✨ 重要重大升級 (v6.2.4 ~ v6.2.8)**：本版本啟用專屬 Application ID（`io.github.cs22study.newsfork620`），與原作者版本完全隔離獨立；於 v6.2.7 加入 GitHub Secret Gist 線上收藏與 Chrome 擴充元件同步；於 **v6.2.8 修復頻道總覽 `RecyclerView` 清單顯示、加入 Web 後台與 Chrome 擴充元件查重/已看過/軟隱藏整理工具，並全面於 APK 檔名加上版本號**！
 
 請依據您的設備型號選擇下載最適版本：
 
 | 設備類型 | 代表設備 | 系統版本 / 硬體架構 | 推薦下載檔案 | 下載連結 | 說明與優勢 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各廠牌手機、平板、電腦模擬器 | Android 6.0 ~ 15+ (雙架構) | **通用正式版 (Universal)** | [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-universal-release.apk) | 內含 32/64 位元完整庫，相容度 100%，不確定硬體選此版本 |
-| 📱 **舊款手機 / 32位元電視盒** | **OPPO R11s Plus**、小米盒子 S (32位元OS) | Android 7.1.1 (ColorOS 3.2, 32-bit ARM) | **32位元相容版 (armeabi-v7a)** | [androidtv-news-fork620-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-armeabi-v7a-release.apk) | 專為舊版系統與 ColorOS 安全機制校驗設計，體積更精簡 |
-| 🚀 **新版旗艦手機** | **OPPO 新版手機**、各品牌 64 位元電視盒 | Android 12 ~ 15 (ARM64) | **64位元高速版 (arm64-v8a)** | [androidtv-news-fork620-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-arm64-v8a-release.apk) | 純 64 位元編譯，充分發揮現代處理器與 GPU 效能 |
-| 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | Windows PC (x86/x64) | **通用正式版 (Universal)** | [androidtv-news-fork620-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.7/androidtv-news-fork620-universal-release.apk) | 支援模擬器內部 ARM 二進制翻譯器，順暢運作 |
+| 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各廠牌手機、平板、電腦模擬器 | Android 6.0 ~ 15+ (雙架構) | **通用正式版 (Universal)** | [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 內含 32/64 位元完整庫，相容度 100%，不確定硬體選此版本 |
+| 📱 **舊款手機 / 32位元電視盒** | **OPPO R11s Plus**、小米盒子 S (32位元OS) | Android 7.1.1 (ColorOS 3.2, 32-bit ARM) | **32位元相容版 (armeabi-v7a)** | [androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk) | 專為舊版系統與 ColorOS 安全機制校驗設計，體積更精簡 |
+| 🚀 **新版旗艦手機** | **OPPO 新版手機**、各品牌 64 位元電視盒 | Android 12 ~ 15 (ARM64) | **64位元高速版 (arm64-v8a)** | [androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk) | 純 64 位元編譯，充分發揮現代處理器與 GPU 效能 |
+| 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | Windows PC (x86/x64) | **通用正式版 (Universal)** | [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 支援模擬器內部 ARM 二進制翻譯器，順暢運作 |
 
 ---
 

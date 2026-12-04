@@ -13,6 +13,20 @@ function showFeedUrl(url) {
 }
 
 async function loadOptions() {
+  document.getElementById('openManagerBtn')?.addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('manager.html') });
+  });
+  document.getElementById('toggleTokenVisBtn')?.addEventListener('click', () => {
+    const input = document.getElementById('githubToken');
+    const btn = document.getElementById('toggleTokenVisBtn');
+    if (input.type === 'password') {
+      input.type = 'text';
+      btn.textContent = '🙈 隱藏 Token';
+    } else {
+      input.type = 'password';
+      btn.textContent = '👁️ 顯示 Token';
+    }
+  });
   const data = await chrome.storage.local.get(['githubToken', 'gistId', 'gistFilename', 'stableRawUrl']);
   if (data.githubToken) document.getElementById('githubToken').value = data.githubToken;
   if (data.gistId) document.getElementById('gistId').value = data.gistId;

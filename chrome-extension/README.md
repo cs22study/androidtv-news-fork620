@@ -11,3 +11,4 @@
    - 到 GitHub `Settings > Developer settings > Personal access tokens > Tokens (classic)` 產生僅勾選 **`gist`** 權限的 Token。
    - 貼上 Token 後點擊 **「✨ 一鍵建立 Secret Gist」**，系統會自動產生私有 Gist 並提供一組「電視端訂閱網址」。
 5. 複製該訂閱網址貼到電視 APP（左側選單「☁️ 下載線上收藏」/ 系統設定 / Web 管理後台），以後隨時在電腦點一下擴充元件就能同步到電視！
+6. 若要整理已收藏影片或比對重複網址，可點擊擴充元件右上角 **「📋 整理清單」** 開啟雲端收藏總管，一鍵標記重複項目、切換隱藏與修改分類，再寫回 Secret Gist。

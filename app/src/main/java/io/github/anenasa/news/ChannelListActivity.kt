@@ -10,20 +10,18 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ListView
-import android.widget.RelativeLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 
 class ChannelListActivity : AppCompatActivity() {
     private data class ChannelEntry(
@@ -31,7 +29,8 @@ class ChannelListActivity : AppCompatActivity() {
         val uid: String,
         var name: String,
         var logo: String,
-        var category: String
+        var category: String,
+        var isWatched: Boolean = false
     )
 
     private val allVisibleChannels = ArrayList<ChannelEntry>()
@@ -44,8 +43,9 @@ class ChannelListActivity : AppCompatActivity() {
     private var currentNum: Int = 0
     private var didLongPressOk: Boolean = false
 
-    // 追蹤在此頁面進行的分類修改、排序變動或新增頻道，返回 MainActivity 時一併套用持久化
+    // 追蹤在此頁面進行的分類修改、隱藏、排序變動或新增頻道，返回 MainActivity 時一併套用持久化
     private val modifiedCategoryByUid = HashMap<String, String>()
+    private val hiddenUids = HashSet<String>()
     private var hasOrderChange = false
     private val reorderedVisibleUids = ArrayList<String>()
     private val addedNewChannels = ArrayList<Bundle>()
@@ -53,7 +53,8 @@ class ChannelListActivity : AppCompatActivity() {
     private lateinit var btnBack: Button
     private lateinit var btnManageInList: Button
     private lateinit var btnAddInList: Button
-    private lateinit var listView: ListView
+    private lateinit var recyclerView: RecyclerView
+    private lateinit var layoutManager: LinearLayoutManager
     private lateinit var adapter: ChannelAdapter
     private lateinit var categoryTabContainer: LinearLayout
     private lateinit var categoryScrollView: HorizontalScrollView
@@ -115,6 +116,7 @@ class ChannelListActivity : AppCompatActivity() {
             return
         }
         val isHiddenArray: BooleanArray = intentExtras.getBooleanArray("isHiddenArray") ?: booleanArrayOf()
+        val isWatchedArray: BooleanArray = intentExtras.getBooleanArray("isWatchedArray") ?: booleanArrayOf()
         val logoArray: Array<String> = intentExtras.getStringArray("logoArray") ?: emptyArray()
         val categoryArray: Array<String> = intentExtras.getStringArray("categoryArray") ?: emptyArray()
         val uidArray: Array<String> = intentExtras.getStringArray("uidArray") ?: emptyArray()
@@ -132,7 +134,8 @@ class ChannelListActivity : AppCompatActivity() {
                 val rawCat = if (i < categoryArray.size) categoryArray[i] else ""
                 val effectiveCat = rawCat.ifBlank { ChannelOrderManager.inferCategory(chName) }
                 val uid = if (i < uidArray.size) uidArray[i] else "idx:$i"
-                allVisibleChannels.add(ChannelEntry(i, uid, chName, logo, effectiveCat))
+                val watched = if (i < isWatchedArray.size) isWatchedArray[i] else false
+                allVisibleChannels.add(ChannelEntry(i, uid, chName, logo, effectiveCat, watched))
             }
         }
 
@@ -160,37 +163,13 @@ class ChannelListActivity : AppCompatActivity() {
         tvEmptyCategory = findViewById(R.id.tvEmptyCategory)
         categoryTabContainer = findViewById(R.id.categoryTabContainer)
         categoryScrollView = findViewById(R.id.categoryScrollView)
-        listView = findViewById(R.id.channelListView)
+        recyclerView = findViewById(R.id.channelListView)
 
+        layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
         adapter = ChannelAdapter()
-        listView.apply {
-            itemsCanFocus = false
-            setAdapter(adapter)
-            setOnItemClickListener { _: AdapterView<*>?, _: View?, i: Int, _: Long ->
-                if (i in channelNumArray.indices) {
-                    moveSelectionTo(i)
-                    selectChannel(channelNumArray[i])
-                }
-            }
-            setOnItemLongClickListener { _: AdapterView<*>?, _: View?, i: Int, _: Long ->
-                filteredChannels.getOrNull(i)?.let {
-                    moveSelectionTo(i)
-                    showManageChannelDialog(it)
-                    true
-                } ?: false
-            }
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    if (position != selectedPos && position in filteredChannels.indices) {
-                        selectedPos = position
-                        setItemChecked(position, true)
-                        this@ChannelListActivity.adapter.notifyDataSetChanged()
-                    }
-                }
-
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
-        }
+        recyclerView.layoutManager = layoutManager
+        recyclerView.adapter = adapter
+        recyclerView.itemAnimator = null
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -200,7 +179,7 @@ class ChannelListActivity : AppCompatActivity() {
 
         renderCategoryTabs()
         applyCategoryFilter(0)
-        listView.requestFocus()
+        recyclerView.requestFocus()
     }
 
     private fun launchAddChannel() {
@@ -234,6 +213,7 @@ class ChannelListActivity : AppCompatActivity() {
         val actions = arrayOf(
             "🏷️ 設定此頻道分類標籤",
             "⭐ 加入 / 移除「自訂喜愛」",
+            "👁️ 隱藏此頻道 (移出總表)",
             "⬆️ 上移一位 (調整順序)",
             "⬇️ 下移一位 (調整順序)",
             "🔝 置頂到第 0 台 (開機快播)",
@@ -246,15 +226,23 @@ class ChannelListActivity : AppCompatActivity() {
                 when (which) {
                     0 -> showChannelCategoryEditDialog(entry)
                     1 -> toggleEntryFavorite(entry)
-                    2 -> moveEntryInAllVisible(entry, -1)
-                    3 -> moveEntryInAllVisible(entry, 1)
-                    4 -> moveEntryToTop(entry)
-                    5 -> showCategoryManagerDialog()
-                    6 -> launchAddChannel()
+                    2 -> hideEntryFromList(entry)
+                    3 -> moveEntryInAllVisible(entry, -1)
+                    4 -> moveEntryInAllVisible(entry, 1)
+                    5 -> moveEntryToTop(entry)
+                    6 -> showCategoryManagerDialog()
+                    7 -> launchAddChannel()
                 }
             }
             .setNegativeButton("關閉", null)
             .show()
+    }
+
+    private fun hideEntryFromList(entry: ChannelEntry) {
+        hiddenUids.add(entry.uid)
+        allVisibleChannels.removeAll { it.uid == entry.uid }
+        rebuildCategoriesAndRefresh()
+        Toast.makeText(this, "已隱藏「${entry.name}」（可於 Web 後台恢復顯示）", Toast.LENGTH_SHORT).show()
     }
 
     private fun showChannelCategoryEditDialog(entry: ChannelEntry) {
@@ -404,11 +392,16 @@ class ChannelListActivity : AppCompatActivity() {
             return
         }
         val clamped = pos.coerceIn(0, filteredChannels.size - 1)
+        val prevPos = selectedPos
         selectedPos = clamped
-        listView.requestFocus()
-        listView.setSelection(clamped)
-        listView.setItemChecked(clamped, true)
-        adapter.notifyDataSetChanged()
+        if (prevPos in filteredChannels.indices && prevPos != clamped) {
+            adapter.notifyItemChanged(prevPos)
+        }
+        adapter.notifyItemChanged(clamped)
+        recyclerView.scrollToPosition(clamped)
+        recyclerView.post {
+            recyclerView.findViewHolderForAdapterPosition(clamped)?.itemView?.requestFocus()
+        }
     }
 
     private fun renderCategoryTabs() {
@@ -434,7 +427,6 @@ class ChannelListActivity : AppCompatActivity() {
                 layoutParams = lp
                 setOnClickListener {
                     applyCategoryFilter(idx)
-                    listView.requestFocus()
                 }
             }
             categoryTabContainer.addView(pill)
@@ -492,23 +484,25 @@ class ChannelListActivity : AppCompatActivity() {
 
         if (filteredChannels.isEmpty()) {
             tvEmptyCategory.visibility = View.VISIBLE
-            listView.visibility = View.GONE
+            recyclerView.visibility = View.GONE
             selectedPos = -1
         } else {
             tvEmptyCategory.visibility = View.GONE
-            listView.visibility = View.VISIBLE
+            recyclerView.visibility = View.VISIBLE
             val targetSelection = channelNumArray.indexOf(currentNum).coerceAtLeast(0)
-            moveSelectionTo(targetSelection)
+            selectedPos = targetSelection
         }
 
         adapter.notifyDataSetChanged()
+        if (filteredChannels.isNotEmpty() && selectedPos >= 0) {
+            recyclerView.scrollToPosition(selectedPos)
+        }
         updateCategoryTabStyles()
     }
 
     private fun switchCategoryByOffset(offset: Int) {
         if (categories.size <= 1) return
         applyCategoryFilter(selectedCategoryIndex + offset)
-        listView.requestFocus()
     }
 
     private fun selectChannel(channelNum: Int) {
@@ -517,6 +511,7 @@ class ChannelListActivity : AppCompatActivity() {
 
     private fun finishWithEdits(resultCode: Int, channelNum: Int) {
         val hasEdits = modifiedCategoryByUid.isNotEmpty() ||
+            hiddenUids.isNotEmpty() ||
             hasOrderChange ||
             addedNewChannels.isNotEmpty() ||
             customCategories.isNotEmpty()
@@ -529,6 +524,9 @@ class ChannelListActivity : AppCompatActivity() {
             if (modifiedCategoryByUid.isNotEmpty()) {
                 putExtra("modifiedUids", modifiedCategoryByUid.keys.toTypedArray())
                 putExtra("modifiedCats", modifiedCategoryByUid.values.toTypedArray())
+            }
+            if (hiddenUids.isNotEmpty()) {
+                putExtra("hiddenUids", hiddenUids.toTypedArray())
             }
             if (hasOrderChange) {
                 putExtra("reorderedUids", reorderedVisibleUids.toTypedArray())
@@ -587,8 +585,8 @@ class ChannelListActivity : AppCompatActivity() {
                 }
                 KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_CHANNEL_UP -> {
                     if (filteredChannels.isNotEmpty()) {
-                        val firstVisible = listView.firstVisiblePosition
-                        val lastVisible = listView.lastVisiblePosition
+                        val firstVisible = layoutManager.findFirstVisibleItemPosition().coerceAtLeast(0)
+                        val lastVisible = layoutManager.findLastVisibleItemPosition().coerceAtLeast(firstVisible)
                         val pageSize = (lastVisible - firstVisible).coerceAtLeast(1)
                         val targetPosition = if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) {
                             (selectedPos - pageSize).coerceAtLeast(0)
@@ -608,8 +606,8 @@ class ChannelListActivity : AppCompatActivity() {
                             finishWithEdits(RESULT_CANCELED, -1)
                             return true
                         }
-                        val pos = if (selectedPos in channelNumArray.indices) selectedPos else listView.selectedItemPosition
-                        if (pos != AdapterView.INVALID_POSITION && pos in channelNumArray.indices) {
+                        val pos = selectedPos
+                        if (pos in channelNumArray.indices) {
                             selectChannel(channelNumArray[pos])
                             return true
                         }
@@ -622,48 +620,71 @@ class ChannelListActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    private inner class ChannelAdapter : BaseAdapter() {
-        override fun getCount(): Int = filteredChannels.size
-        override fun getItem(position: Int): Any = filteredChannels[position]
-        override fun getItemId(position: Int): Long = filteredChannels[position].index.toLong()
+    private inner class ChannelViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val root: LinearLayout = itemView.findViewById(R.id.channelItemRoot)
+        val focusArrow: TextView = itemView.findViewById(R.id.channelFocusArrow)
+        val logoView: ImageView = itemView.findViewById(R.id.channelLogo)
+        val titleView: TextView = itemView.findViewById(R.id.channelTitle)
+        val categoryView: TextView = itemView.findViewById(R.id.channelCategoryBadge)
+        val watchedTag: TextView = itemView.findViewById(R.id.channelWatchedTag)
+        val playingTag: TextView = itemView.findViewById(R.id.channelPlayingTag)
+    }
 
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: LayoutInflater.from(this@ChannelListActivity)
+    private inner class ChannelAdapter : RecyclerView.Adapter<ChannelViewHolder>() {
+        override fun getItemCount(): Int = filteredChannels.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChannelViewHolder {
+            val view = LayoutInflater.from(parent.context)
                 .inflate(R.layout.mylistview, parent, false)
+            return ChannelViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: ChannelViewHolder, position: Int) {
             val entry = filteredChannels[position]
             val isHighlighted = (position == selectedPos)
 
-            val root = view.findViewById<RelativeLayout>(R.id.channelItemRoot)
-            val focusArrow = view.findViewById<TextView>(R.id.channelFocusArrow)
-            val logoView = view.findViewById<ImageView>(R.id.channelLogo)
-            val titleView = view.findViewById<TextView>(R.id.channelTitle)
-            val categoryView = view.findViewById<TextView>(R.id.channelCategoryBadge)
-            val playingTag = view.findViewById<TextView>(R.id.channelPlayingTag)
-
-            root.setBackgroundResource(
+            holder.root.setBackgroundResource(
                 if (isHighlighted) R.drawable.channel_item_selected else R.drawable.channel_item_selector
             )
-            focusArrow.visibility = if (isHighlighted) View.VISIBLE else View.GONE
-            titleView.setTextColor(if (isHighlighted) Color.WHITE else Color.parseColor("#E2E8F0"))
+            holder.focusArrow.visibility = if (isHighlighted) View.VISIBLE else View.GONE
+            holder.titleView.setTextColor(if (isHighlighted) Color.WHITE else Color.parseColor("#E2E8F0"))
 
-            titleView.text = "${entry.index}. ${entry.name}"
+            holder.titleView.text = "${entry.index}. ${entry.name}"
             val tags = ChannelOrderManager.parseCategoryTags(entry.category)
             if (tags.isNotEmpty()) {
-                categoryView.text = tags.joinToString(" · ")
-                categoryView.visibility = View.VISIBLE
+                holder.categoryView.text = tags.joinToString(" · ")
+                holder.categoryView.visibility = View.VISIBLE
             } else {
-                categoryView.visibility = View.GONE
+                holder.categoryView.visibility = View.GONE
             }
-            playingTag.visibility = if (entry.index == currentNum) View.VISIBLE else View.GONE
+
+            val isPlaying = (entry.index == currentNum)
+            holder.playingTag.visibility = if (isPlaying) View.VISIBLE else View.GONE
+            holder.watchedTag.visibility = if (entry.isWatched && !isPlaying) View.VISIBLE else View.GONE
 
             ChannelLogoLoader.loadInto(
                 this@ChannelListActivity,
-                logoView,
+                holder.logoView,
                 entry.logo,
                 entry.name,
                 entry.category
             )
-            return view
+
+            holder.itemView.setOnClickListener {
+                val adapterPos = holder.bindingAdapterPosition
+                if (adapterPos in channelNumArray.indices) {
+                    selectedPos = adapterPos
+                    selectChannel(channelNumArray[adapterPos])
+                }
+            }
+            holder.itemView.setOnLongClickListener {
+                val adapterPos = holder.bindingAdapterPosition
+                filteredChannels.getOrNull(adapterPos)?.let {
+                    moveSelectionTo(adapterPos)
+                    showManageChannelDialog(it)
+                    true
+                } ?: false
+            }
         }
     }
 
