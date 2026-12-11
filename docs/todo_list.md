@@ -4,6 +4,22 @@
 
 ---
 
+## 📅 版本升級與實機測試工作紀錄 (v6.2.5 ~ v6.2.8)
+
+- **2026-12-11 — v6.2.8 OPPO R11s Plus 實機測試通過 & 架構對照修正**：
+  - 實機測試確認 **OPPO R11s Plus (`CPH1721`, Android 7.1.1)** 為 `arm64-v8a` 64 位元裝置；先前提報誤裝 `armeabi-v7a` Split APK 會觸發 Chaquopy `arm64-v8a` 原生模組與 32 位元執行檔錯配閃退，已於安裝對照表與 Release 說明修正為推薦 **`arm64-v8a`** 或 **`universal`**。
+  - 實機安裝 `v6.2.8` (`versionCode=60280`, `arm64-v8a`) 後實測通過：**開啟 APP 啟動正常、觀看新聞直播順暢、退出 APP 功能正常**。
+- **v6.2.8 — 頻道總覽 `RecyclerView` 修復與整理/查重後台**：
+  - 將 `ChannelListActivity` 從 `ListView` 重構為 `RecyclerView` + `FrameLayout` + 水平 `LinearLayout`，徹底解決模擬器（BlueStacks）與電視盒只顯示分類數量、底下頻道列空白的問題，並通過 Robolectric 1280×720 排版驗證。
+  - Web 後台新增「🧹 整理 / 查重 / 隱藏」分頁（`/api/channel/toggle_watched`、`/api/channels/cleanup`），支援自動比對重複 YouTube 網址、一鍵隱藏重複與已看過影片。
+  - Chrome 擴充元件新增 [manager.html](file:///d:/志松資料/GAS程式AI運用小松資料區cs22study/新聞直播fork620/chrome-extension/manager.html) 雲端清單整理總管，並在 Gist 設定頁加入「👁️ 顯示 / 隱藏 Token」切換按鈕；自 v6.2.8 起所有 Release APK 檔名自動加上版本號。
+- **v6.2.7 — GitHub Secret Gist 零成本線上收藏與 Chrome 擴充元件**：
+  - 建立 Manifest V3 Chrome 擴充元件 (`chrome-extension/`) 與電視端 `OnlineFeedManager` 增量同步（支援 Secret Gist / JSON / CSV，不打亂前排順序）。
+- **v6.2.5 ~ v6.2.6 — 核心操作、點播體驗與 Web 批次匯編**：
+  - 實作頻道拖曳排序、台標 Logo、分類標籤與智慧自動分類、VOD 進度條／暫停繼續／0.5x~2.0x 倍速播放、左側選單「關於 APP」（致謝與更新入口）、以及 Web 批次匯編與定點排號重排。
+
+---
+
 ## 📅 版本升級完成回顧 (v6.2.1 ~ v6.2.4)
 
 1. **🆔 專屬獨立 Application ID 與雙軌並存架構 (v6.2.4 - 徹底解決原版衝突)**：

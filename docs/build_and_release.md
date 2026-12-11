@@ -11,8 +11,8 @@
 | 設備類型 | 代表設備 | 系統版本 / 硬體架構 | 推薦下載檔案 | 下載連結 | 說明與優勢 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各廠牌手機、平板、電腦模擬器 | Android 6.0 ~ 15+ (雙架構) | **通用正式版 (Universal)** | [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 內含 32/64 位元完整庫，相容度 100%，不確定硬體選此版本 |
-| 📱 **舊款手機 / 32位元電視盒** | **OPPO R11s Plus**、小米盒子 S (32位元OS) | Android 7.1.1 (ColorOS 3.2, 32-bit ARM) | **32位元相容版 (armeabi-v7a)** | [androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk) | 專為舊版系統與 ColorOS 安全機制校驗設計，體積更精簡 |
-| 🚀 **新版旗艦手機** | **OPPO 新版手機**、各品牌 64 位元電視盒 | Android 12 ~ 15 (ARM64) | **64位元高速版 (arm64-v8a)** | [androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk) | 純 64 位元編譯，充分發揮現代處理器與 GPU 效能 |
+| 📱 **純 32 位元舊款電視盒 / 手機** | 僅支援 `armeabi-v7a` 之 32 位元電視盒 | 純 32-bit ARM (`armeabi-v7a`) | **32位元相容版 (armeabi-v7a)** | [androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk) | 僅供不支援 64 位元之純 32 位元系統使用（64 位元手機誤裝此版會與 Chaquopy 衝突閃退） |
+| 🚀 **64 位元手機 / 電視盒** | **OPPO R11s Plus (Android 7.1.1)**、**OPPO 新版手機**、64 位元電視盒 | Android 7.1 ~ 15 (ARM64) | **64位元高速版 (arm64-v8a)** | [androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk) | OPPO R11s Plus 實機為 64 位元 Snapdragon 660（`arm64-v8a`），安裝此版或通用版方可穩定執行 |
 | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | Windows PC (x86/x64) | **通用正式版 (Universal)** | [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 支援模擬器內部 ARM 二進制翻譯器，順暢運作 |
 
 ---
@@ -39,8 +39,10 @@
 
 ## 3. GitHub 發布頁面
 
-* **GitHub Releases 總覽**：  
-  https://github.com/cs22study/androidtv-news-fork620/releases/tag/v6.2.4
+* **GitHub Releases 最新版頁面**：  
+  https://github.com/cs22study/androidtv-news-fork620/releases/tag/v6.2.8
+* **所有發布版本列表**：  
+  https://github.com/cs22study/androidtv-news-fork620/releases
 
 ---
 
@@ -63,5 +65,19 @@
   2. `MergingMediaSource` 啟用 `adjustPeriodTimeOffsets = true` 與 `clipDurations = true`，自動修整音視軌時間差，消除同步停滯。
   3. `DefaultHttpDataSource` 設定 15 秒連線與 20 秒讀取寬容逾時，支援跨協定重定向並加入現代 Chrome Desktop User-Agent 標頭。
   4. 預設 YouTube 畫質限制為 `bv*[height<=1080]+ba/b`，確保在 1080p 最佳畫質與極致流暢度之間取得完美平衡。
-  2. `androidtv-news-fork620-armeabi-v7a-release.apk` (22.30 MB)
-  3. `androidtv-news-fork620-arm64-v8a-release.apk` (22.91 MB)
+
+---
+
+## 5. 2026-12-11 OPPO R11s Plus 實機測試與架構除錯工作紀錄 (v6.2.8)
+
+- **測試裝置**：`CPH1721` (OPPO R11s Plus, Android `7.1.1`, Snapdragon 660, `ro.product.cpu.abilist = arm64-v8a,armeabi-v7a,armeabi`)
+- **問題診斷與根因**：
+  - 初期推送 `app-armeabi-v7a-release.apk` 時發生開啟瞬間閃退，實機 logcat 顯示 `Zygote: Process ... exited cleanly (1)`。
+  - 透過 `run-as` 檢查內部目錄發現裝置雖然以 32 位元模式 (`primaryCpuAbi=armeabi-v7a`) 啟動，但 Chaquopy 依 `SUPPORTED_ABIS` 解壓了 `files/chaquopy/bootstrap-native/arm64-v8a/`，導致 32 位元 `libpython3.13.so` 無法載入 64 位元原生模組而立即中止。
+- **解決與實機驗證**：
+  - 確認 OPPO R11s Plus 屬於 64 位元 ARM64 架構，改以 USB (`adb install -r`) 推送 **`app-arm64-v8a-release.apk`** (`v6.2.8`, `versionCode=60280`)，並更新文件與 Release 設備對照表。
+  - 實機驗證項目 **100% 通過**：
+    - ✅ 啟動載入：`ActivityManager: Displayed ...MainActivity: +1s447ms`（背景程序正常運行，`primaryCpuAbi=arm64-v8a`）
+    - ✅ 新聞直播：開啟頻道播放流暢正常
+    - ✅ 退出功能：側邊選單退出 APP 功能正常運作
+    - ✅ 自動化測試：`ChannelListActivityTest` (Robolectric 1280×720)、`OnlineFeedManagerTest`、`ChannelOrderManagerTest`、`VodPlaybackHelperTest` 共 25/25 通過，`node tests\test_local_web_server.js` 共 38/38 通過。

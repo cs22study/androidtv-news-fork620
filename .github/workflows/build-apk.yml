@@ -135,8 +135,8 @@ jobs:
             | 設備類型 | 設備代表範例 | 推薦下載檔案 | 下載連結 | 說明 |
             | :--- | :--- | :--- | :--- | :--- |
             | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
-            | 📱 **舊款手機 / 32位元電視** | **OPPO R11s Plus (Android 7.1.1)**、32位元小米盒子 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk) | 解決 ColorOS 擋除錯版與舊系統解析問題 |
-            | 🚀 **新版旗艦手機** | **OPPO 新版手機 (Android 12~15)**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk) | 純 64 位元優化，運行速度更快體積更小 |
+            | 📱 **純 32 位元設備** | 純 32 位元架構小米盒子 / 舊裝置 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk) | 僅供純 32 位元無 ARM64 指令集設備使用 |
+            | 🚀 **64 位元手機 / 電視** | **OPPO R11s Plus (Android 7.1.1)**、**OPPO 新版手機**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk) | OPPO R11s Plus 為 64 位元 (`arm64-v8a`)，請選此版或通用版 |
             | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
 
             ---
@@ -145,6 +145,7 @@ jobs:
             2. **🧹 同網段 Web 後台「整理 / 查重 / 隱藏」分頁**：自動以 YouTube 影片規範鍵比對重複網址（支援 `watch?v=`、`youtu.be/`、`/shorts/`、`/live/`），標示「✔ 已看過」與「☁️ 線上擴充」，提供一鍵隱藏重複網址（保留最前順位）、一鍵隱藏已看過影片與逐筆恢復顯示。
             3. **🧩 Chrome 擴充元件內建「📋 雲端收藏總管 (`manager.html`)」與 Token 顯示切換**：電腦不需開啟電視即可管理 Secret Gist 收藏，支援篩選與一鍵隱藏重複 YouTube 影片；Gist 設定頁新增「👁️ 顯示 Token」安全切換按鈕方便查閱備份。
             4. **📦 版本化 APK 檔名規範**：自 `v6.2.8` 起自動於釋出 APK 檔名嵌入版號（如 `androidtv-news-fork620-v6.2.8-universal-release.apk`），便於多版本下載保存與辨識。
+            5. **✅ 2026-12-11 實機驗證紀錄（OPPO R11s Plus）**：確認 `CPH1721` (Android 7.1.1) 為 64 位元 `arm64-v8a` 架構；安裝 `arm64-v8a` 正式版實測開啟 APP、觀看新聞直播與退出 APP 皆正常（註：64 位元裝置若誤裝 `armeabi-v7a` Split APK 會與 Chaquopy 模組架構衝突，請依上表選擇 `arm64-v8a` 或 `Universal`）。
           draft: false
           prerelease: false
           files: release_apk/*.apk
