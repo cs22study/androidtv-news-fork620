@@ -79,8 +79,9 @@
    - [app/src/main/res/values/colors.xml](file:///D:/志松資料/GAS程式AI運用小松資料區cs22study/新聞直播fork620/app/src/main/res/values/colors.xml)：加入科技感深藍暗色調色板。
    - [app/src/main/res/drawable/menu_background.xml](file:///D:/志松資料/GAS程式AI運用小松資料区cs22study/新聞直播fork620/app/src/main/res/drawable/menu_background.xml)：抽屜式右側圓角與邊框。
    - [app/src/main/res/drawable/menu_button.xml](file:///D:/志松資料/GAS程式AI運用小松資料區cs22study/新聞直播fork620/app/src/main/res/drawable/menu_button.xml)：現代感電視焦點漸層發光按鍵。
-2. **字體縮放**：
-   - 選單字體由原始 `30sp` 調整至 **`16sp`**。
+2. **字體縮放與手機橫屏適配**：
+   - 頂部標題 `📺 新聞直播 Fork620` 調整為單行顯示（`16sp`，`Fork620` 採用 `RelativeSizeSpan(0.6f)` 為程式名稱字體的 60%），避免手機窄欄換行。
+   - 選單按鈕由原始 `30sp` 精修至 **`14.5sp`**（緊湊邊距 `minHeight="40dp"`），並將「目前頻道資訊卡片」、「區網後台網址」及最下方的「🚪 關閉 APP」功能全數納入 `ScrollView` 捲動軸內，確保 OPPO R11s Plus 與新版大字體手機皆能順暢呈現「📺 頻道總表」等核心功能並捲動到底部關閉 APP。
    - 增加圖標表情符號輔助視覺識別：📺 頻道總表、ℹ️ 頻道資訊、➕ 新增頻道、☁️ 下載線上收藏、🌐 遠端配置 (Web後台)、⚙️ 系統設定、🔢 前往頻道號碼。
 3. **電視端提示對話盒**：
    - 按下「🌐 遠端配置」時，電視跳出大字號 IP 提示框 (`http://192.168.x.x:8080`)，遙控器點擊「確定」後對話盒自動關閉且伺服器持續在背景運作，方便使用者手機操作。

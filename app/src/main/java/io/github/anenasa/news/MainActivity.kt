@@ -3,14 +3,17 @@ package io.github.anenasa.news
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Bundle
 import android.text.InputType
 import android.util.Log
+import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
+import kotlin.math.abs
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.EditText
@@ -438,11 +441,12 @@ class MainActivity : AppCompatActivity() {
                             vodSaveJob?.cancel()
                         }
                         if (channelNum in channel.indices && channelInfoBanner.visibility == View.VISIBLE) {
-                            showChannelBanner(
-                                channelNum,
-                                if (isCurrentPlaybackVod()) "點播播放中 (${VodPlaybackHelper.formatSpeedLabel(vodPlaybackSpeed)})" else "直播播放中",
-                                autoHideMs = 4000L
-                            )
+                            // 僅更新狀態文字，不重設原本 3 秒倒數計時
+                            bannerStatus.text = if (isCurrentPlaybackVod()) {
+                                "點播播放中 (${VodPlaybackHelper.formatSpeedLabel(vodPlaybackSpeed)})"
+                            } else {
+                                "直播播放中"
+                            }
                         }
                     }
                     Player.STATE_ENDED -> {
@@ -1022,7 +1026,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    fun showChannelBanner(num: Int, statusText: String, autoHideMs: Long = 4500L) {
+    fun showChannelBanner(num: Int, statusText: String, autoHideMs: Long = CHANNEL_BANNER_DURATION_MS) {
         val ch = channel.getOrNull(num) ?: return
         channelInfoBanner.visibility = View.VISIBLE
         bannerNumber.text = "CH $num"
@@ -1046,6 +1050,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun hideChannelBanner() {
+        hideBannerJob?.cancel()
+        channelInfoBanner.visibility = View.GONE
+    }
+
     @OptIn(markerClass = [UnstableApi::class])
     fun play(num: Int) {
         if (num !in channel.indices) return
@@ -1059,7 +1068,7 @@ class MainActivity : AppCompatActivity() {
             num,
             channel[num].name
         )
-        showChannelBanner(num, "正在載入串流...", autoHideMs = 8000L)
+        showChannelBanner(num, "正在載入串流...", autoHideMs = CHANNEL_BANNER_DURATION_MS)
 
         if (channel[num].isWebView) {
             player.stop()
@@ -1070,7 +1079,7 @@ class MainActivity : AppCompatActivity() {
                 findViewById<FrameLayout>(R.id.webViewContainer).addView(webView)
             }
             webViewHelper?.loadUrl(webView, channel[num].url, channel[num].scriptOnFinish, channel[num].okHttpHeaders)
-            showChannelBanner(num, "網頁播放模式", autoHideMs = 4500L)
+            showChannelBanner(num, "網頁播放模式", autoHideMs = CHANNEL_BANNER_DURATION_MS)
             return
         }
 
@@ -1173,10 +1182,10 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 KeyEvent.KEYCODE_BACK -> {
-                    if (!input.isEmpty()) {
+                    if (input.isNotEmpty()) {
                         clearInput()
-                    } else if (vodProgressContainer.visibility == View.VISIBLE && player.isPlaying) {
-                        vodProgressContainer.visibility = View.GONE
+                    } else if (handleBackDismissOverlays()) {
+                        // 先收合頻道訊息列、點播進度列或緩衝提示，不直接跳出退出詢問
                     } else {
                         AlertDialog.Builder(this)
                             .setTitle("退出")
@@ -1312,30 +1321,115 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.action != MotionEvent.ACTION_DOWN ||
-            supportFragmentManager.fragments.isNotEmpty()) {
-            return super.dispatchTouchEvent(event)
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var touchGestureHandled = false
+    private var touchStartedInVodOverlay = false
+
+    private val touchGestureDetector: GestureDetector by lazy {
+        val swipeThresholdPx = 36f * resources.displayMetrics.density
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                if (e1 == null || touchGestureHandled) return false
+                val action = classifySwipeGesture(e2.x - e1.x, e2.y - e1.y, swipeThresholdPx)
+                if (action == TouchGestureAction.NONE) return false
+                touchGestureHandled = true
+                executeTouchGestureAction(action)
+                return true
+            }
+
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (touchGestureHandled) return false
+                touchGestureHandled = true
+                handleSingleTap(e.x)
+                return true
+            }
+        })
+    }
+
+    internal fun handleBackDismissOverlays(): Boolean {
+        var dismissed = false
+        if (channelInfoBanner.visibility == View.VISIBLE) {
+            hideChannelBanner()
+            dismissed = true
         }
-        supportFragmentManager.popBackStack()
+        if (vodProgressContainer.visibility == View.VISIBLE) {
+            vodProgressContainer.visibility = View.GONE
+            dismissed = true
+        }
+        if (textInfo.text.isNotEmpty()) {
+            textInfo.text = ""
+            dismissed = true
+        }
+        return dismissed
+    }
+
+    private fun handleSingleTap(tapX: Float) {
         if (!channelListLoaded) {
             readChannelListJob?.let {
                 it.cancel()
                 showSettings(findViewById(R.id.container))
             }
-        } else if (event.x.toInt() < playerView.width / 3) {
-            if (invertChannelButtons) {
-                toNextChannel()
+            return
+        }
+        val action = resolveTapZoneAction(tapX, playerView.width, invertChannelButtons)
+        executeTouchGestureAction(action)
+    }
+
+    private fun executeTouchGestureAction(action: TouchGestureAction) {
+        if (!channelListLoaded) return
+        when (action) {
+            TouchGestureAction.OPEN_MENU -> showMenu()
+            TouchGestureAction.PREV_CHANNEL -> toPrevChannel()
+            TouchGestureAction.NEXT_CHANNEL -> toNextChannel()
+            TouchGestureAction.NONE -> Unit
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (supportFragmentManager.fragments.isNotEmpty()) {
+            return super.dispatchTouchEvent(event)
+        }
+
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            touchDownX = event.x
+            touchDownY = event.y
+            touchGestureHandled = false
+            touchStartedInVodOverlay = if (vodProgressContainer.visibility == View.VISIBLE) {
+                val rect = Rect()
+                vodProgressContainer.getGlobalVisibleRect(rect)
+                rect.contains(event.rawX.toInt(), event.rawY.toInt())
             } else {
-                toPrevChannel()
+                false
             }
-        } else if (event.x.toInt() < playerView.width / 3 * 2) {
-            showMenu()
-        } else {
-            if (invertChannelButtons) {
-                toPrevChannel()
-            } else {
-                toNextChannel()
+        }
+
+        if (touchStartedInVodOverlay) {
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                touchStartedInVodOverlay = false
+            }
+            return super.dispatchTouchEvent(event)
+        }
+
+        touchGestureDetector.onTouchEvent(event)
+
+        // 若使用者慢速滑動後放開手指（未達 onFling 速度門檻），仍依位移方向執行手勢
+        if (event.actionMasked == MotionEvent.ACTION_UP && !touchGestureHandled) {
+            val swipeThresholdPx = 36f * resources.displayMetrics.density
+            val action = classifySwipeGesture(event.x - touchDownX, event.y - touchDownY, swipeThresholdPx)
+            if (action != TouchGestureAction.NONE) {
+                touchGestureHandled = true
+                executeTouchGestureAction(action)
+            } else if (!channelListLoaded) {
+                touchGestureHandled = true
+                handleSingleTap(event.x)
             }
         }
         return true
@@ -2325,7 +2419,51 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    enum class TouchGestureAction {
+        OPEN_MENU,
+        PREV_CHANNEL,
+        NEXT_CHANNEL,
+        NONE
+    }
+
     companion object {
         const val TAG = "MainActivity"
+        const val CHANNEL_BANNER_DURATION_MS = 3000L
+
+        /**
+         * 依滑動位移判斷方向手勢：
+         * - 向右滑：開啟左側功能選單
+         * - 向左滑：順序增加換台
+         * - 向上滑：順序減台數字
+         * - 向下滑：順序增加台數字
+         */
+        fun classifySwipeGesture(dx: Float, dy: Float, thresholdPx: Float): TouchGestureAction {
+            val absX = abs(dx)
+            val absY = abs(dy)
+            if (absX < thresholdPx && absY < thresholdPx) {
+                return TouchGestureAction.NONE
+            }
+            return if (absX >= absY) {
+                if (dx > 0f) TouchGestureAction.OPEN_MENU else TouchGestureAction.NEXT_CHANNEL
+            } else {
+                if (dy < 0f) TouchGestureAction.PREV_CHANNEL else TouchGestureAction.NEXT_CHANNEL
+            }
+        }
+
+        /**
+         * 保留原有單純點擊三等分區域相容行為：左區上一台／中區開選單／右區下一台。
+         */
+        fun resolveTapZoneAction(x: Float, width: Int, invertButtons: Boolean): TouchGestureAction {
+            if (width <= 0) return TouchGestureAction.OPEN_MENU
+            return when {
+                x.toInt() < width / 3 -> {
+                    if (invertButtons) TouchGestureAction.NEXT_CHANNEL else TouchGestureAction.PREV_CHANNEL
+                }
+                x.toInt() < width / 3 * 2 -> TouchGestureAction.OPEN_MENU
+                else -> {
+                    if (invertButtons) TouchGestureAction.PREV_CHANNEL else TouchGestureAction.NEXT_CHANNEL
+                }
+            }
+        }
     }
 }

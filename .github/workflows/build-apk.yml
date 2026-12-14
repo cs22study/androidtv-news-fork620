@@ -122,30 +122,30 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: success()
         with:
-          tag_name: v6.2.8
-          name: 新聞直播 Fork620 APP v6.2.8 正式版 (修復頻道總覽空白顯示 / Web與Chrome查重已看隱藏後台 / 版本化APK命名)
+          tag_name: v6.2.9
+          name: 新聞直播 Fork620 APP v6.2.9 正式版 (OPPO手機左側全捲動選單 / 四向手勢 / 3秒訊息與返回收合 / 18sp設定字體)
           body: |
-            ## 📺 新聞直播 Fork620 APP v6.2.8 - 多設備多架構相容安裝包
+            ## 📺 新聞直播 Fork620 APP v6.2.9 - 多設備多架構相容安裝包
 
-            本版本針對模擬器與小米盒子實測回饋，徹底修復頻道總覽僅顯示分類數量卻無頻道列表之問題，並新增線上 YouTube 影片查重、已看過標記與軟隱藏整理後台（且自本版本起所有釋出 APK 檔名均直接包含版本號）：
+            本版本針對 **OPPO R11s Plus 與新版 OPPO 手機** 實測回饋進行全面手機操作體驗優化，並已於實機驗證通過：
 
             ---
             ### 📥 設備安裝對照表與下載推薦：
 
             | 設備類型 | 設備代表範例 | 推薦下載檔案 | 下載連結 | 說明 |
             | :--- | :--- | :--- | :--- | :--- |
-            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
-            | 📱 **純 32 位元設備** | 純 32 位元架構小米盒子 / 舊裝置 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-armeabi-v7a-release.apk) | 僅供純 32 位元無 ARM64 指令集設備使用 |
-            | 🚀 **64 位元手機 / 電視** | **OPPO R11s Plus (Android 7.1.1)**、**OPPO 新版手機**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-arm64-v8a-release.apk) | OPPO R11s Plus 為 64 位元 (`arm64-v8a`)，請選此版或通用版 |
-            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.8-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.8/androidtv-news-fork620-v6.2.8-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
+            | 🌟 **全設備通用 (首選推薦)** | 小米盒子 S、各種手機、電腦模擬器 | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.9-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.9/androidtv-news-fork620-v6.2.9-universal-release.apk) | 內建 32/64 雙架構，相容度最高 |
+            | 📱 **純 32 位元設備** | 純 32 位元架構小米盒子 / 舊裝置 | **32位元相容版 (armeabi-v7a)** | 👉 [androidtv-news-fork620-v6.2.9-armeabi-v7a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.9/androidtv-news-fork620-v6.2.9-armeabi-v7a-release.apk) | 僅供純 32 位元無 ARM64 指令集設備使用 |
+            | 🚀 **64 位元手機 / 電視** | **OPPO R11s Plus (Android 7.1.1)**、**OPPO 新版手機**、64位元電視 | **64位元高速版 (arm64-v8a)** | 👉 [androidtv-news-fork620-v6.2.9-arm64-v8a-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.9/androidtv-news-fork620-v6.2.9-arm64-v8a-release.apk) | OPPO R11s Plus 為 64 位元 (`arm64-v8a`)，請選此版或通用版 |
+            | 💻 **電腦 Android 模擬器** | 雷電 / 夜神 / BlueStacks / MuMu | **通用版 (Universal)** | 👉 [androidtv-news-fork620-v6.2.9-universal-release.apk](https://github.com/cs22study/androidtv-news-fork620/releases/download/v6.2.9/androidtv-news-fork620-v6.2.9-universal-release.apk) | 支援模擬器 x86/ARM 二進制翻譯器 |
 
             ---
-            ### ✨ v6.2.8 重大更新內容：
-            1. **📺 修復頻道總覽清單空白（全面改用 `RecyclerView`）**：解決原 `ListView` 在部分電視盒與模擬器（如 BlueStacks、小米盒子）出現只顯示分類膠囊數量、底下頻道列無法渲染的問題；重構為 `RecyclerView` + `FrameLayout` + 水平 `LinearLayout` 項目，清楚呈現台標、名稱、分類標籤、`✔ 已看過` 與 `● 播放中`，並新增「👁️ 隱藏此頻道」選項。
-            2. **🧹 同網段 Web 後台「整理 / 查重 / 隱藏」分頁**：自動以 YouTube 影片規範鍵比對重複網址（支援 `watch?v=`、`youtu.be/`、`/shorts/`、`/live/`），標示「✔ 已看過」與「☁️ 線上擴充」，提供一鍵隱藏重複網址（保留最前順位）、一鍵隱藏已看過影片與逐筆恢復顯示。
-            3. **🧩 Chrome 擴充元件內建「📋 雲端收藏總管 (`manager.html`)」與 Token 顯示切換**：電腦不需開啟電視即可管理 Secret Gist 收藏，支援篩選與一鍵隱藏重複 YouTube 影片；Gist 設定頁新增「👁️ 顯示 Token」安全切換按鈕方便查閱備份。
-            4. **📦 版本化 APK 檔名規範**：自 `v6.2.8` 起自動於釋出 APK 檔名嵌入版號（如 `androidtv-news-fork620-v6.2.8-universal-release.apk`），便於多版本下載保存與辨識。
-            5. **✅ 2026-12-11 實機驗證紀錄（OPPO R11s Plus）**：確認 `CPH1721` (Android 7.1.1) 為 64 位元 `arm64-v8a` 架構；安裝 `arm64-v8a` 正式版實測開啟 APP、觀看新聞直播與退出 APP 皆正常（註：64 位元裝置若誤裝 `armeabi-v7a` Split APK 會與 Chaquopy 模組架構衝突，請依上表選擇 `arm64-v8a` 或 `Universal`）。
+            ### ✨ v6.2.9 重大更新內容：
+            1. **📱 左側功能表手機橫屏與大字體全面適配**：標題 `📺 新聞直播 Fork620` 縮為單行（`Fork620` 約為程式名稱字體的 60%），並將「目前頻道卡片」、「區網後台網址」與最下方的「🚪 關閉 APP」全部納入 `ScrollView` 捲動軸內，解決小螢幕／新版 OPPO 手機中間「頻道總表」無法顯示或無法捲動的問題。
+            2. **⏱️ 下方頻道訊息列 3 秒收起 & 返回鍵分層收合**：進 APP 或切台下方訊息列縮減至 **3 秒** 自動收起；在緩衝或訊息列顯示時按下手機／遙控器返回鍵，優先收合頻道訊息列、點播進度列或緩衝提示，不再直接誤觸「是否要退出新聞直播？」提醒。
+            3. **🔤 頻道資訊／新增頻道／系統設定字體一致化**：將共用 `preference_layout.xml` 字體由 `30sp / 24sp` 調整為 **`18sp / 13sp`**，與「頻道總表」文字大小相當，手機閱讀與點擊更舒適。
+            4. **👆 四向觸控滑動手勢 & 三區點擊相容**：改用 `GestureDetector` 搭配位移判別：**向右滑**拉出左側功能選單、**向左滑／向下滑**順序增加台數 (`+1`)、**向上滑**順序減少台數 (`-1`)，同時保留左／中／右三區單擊相容與點播進度條按鈕點擊保護。
+            5. **✅ 2026-12-14 OPPO R11s Plus 實機測試通過**：於 `CPH1721` (`arm64-v8a`) 實機驗證左側選單捲動、3 秒訊息列與返回收合、18sp 設定字體與四向手勢全部運作正常，自動化測試通過 31 項 Gradle 單元測試與 40 項 Node.js 測試。
           draft: false
           prerelease: false
           files: release_apk/*.apk

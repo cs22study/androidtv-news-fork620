@@ -576,7 +576,7 @@ async function runMockServerTests() {
     const gradlePath = path.join(__dirname, '..', 'app', 'build.gradle.kts');
     const gradleContent = fs.readFileSync(gradlePath, 'utf8');
     assert.ok(gradleContent.includes(`versionName = "${version}"`), 'build.gradle.kts 的 versionName 必須與 VERSION 一致');
-    assert.ok(gradleContent.includes('versionCode = 60280'), 'build.gradle.kts 的 versionCode 必須遞增至 60280');
+    assert.ok(gradleContent.includes('versionCode = 60290'), 'build.gradle.kts 的 versionCode 必須遞增至 60290');
 
     const workflowContent = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'build-apk.yml'), 'utf8');
     assert.ok(workflowContent.includes('androidtv-news-fork620-v${APP_VER}-universal-release.apk'), 'CI Release 輸出 APK 檔名必須包含版本號');
@@ -906,6 +906,36 @@ async function runMockServerTests() {
 
     const onlineMgrCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'OnlineFeedManager.kt'), 'utf8');
     assert.ok(onlineMgrCode.includes('fun findDuplicateMap(') && onlineMgrCode.includes('fun applyCleanup('), 'OnlineFeedManager 必須提供重複網址比對與批次軟隱藏函式');
+  });
+
+  // 測試 25: OPPO 手機左側功能表捲動軸與單行縮放標題排版檢查
+  it('左側功能表手機適配：單行標題(Fork620 60%)、區網網址與關閉 APP 納入 ScrollView', () => {
+    const menuXml = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'res', 'layout', 'fragment_menu.xml'), 'utf8');
+    const scrollStart = menuXml.indexOf('<ScrollView');
+    const scrollEnd = menuXml.indexOf('</ScrollView>');
+    assert.ok(scrollStart > 0 && scrollEnd > scrollStart, 'fragment_menu.xml 必須包含完整 ScrollView 區塊');
+    const scrollBody = menuXml.slice(scrollStart, scrollEnd);
+    assert.ok(scrollBody.includes('menuCurrentChannelCard'), '目前頻道卡片必須納入捲動區以釋放小螢幕高度');
+    assert.ok(scrollBody.includes('channel_list'), '頻道總表按鈕必須位於捲動區內');
+    assert.ok(scrollBody.includes('android:id="@+id/menu_web_ip"'), '區網後台網址必須納入捲動軸內');
+    assert.ok(scrollBody.includes('android:id="@+id/btn_exit_app"') && scrollBody.includes('關閉 APP'), '捲動區內必須包含關閉 APP 按鈕');
+    assert.ok(scrollBody.indexOf('android:id="@+id/btn_exit_app"') > scrollBody.indexOf('android:id="@+id/menu_web_ip"'), '關閉 APP 按鈕必須位於捲動軸最下方');
+
+    const menuKt = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'MenuFragment.kt'), 'utf8');
+    assert.ok(menuKt.includes('RelativeSizeSpan(0.6f)'), 'MenuFragment 必須將 Fork620 設為程式名稱字體的 60% 並單行顯示');
+  });
+
+  // 測試 26: 手機實測 UX 優化（3秒訊息列＋返回優先關閉、設定字體對齊總表、四向滑動手勢）
+  it('手機實測 UX 優化：3秒頻道訊息列與返回收合、preference_layout 18sp、四向手勢判別', () => {
+    const mainActCode = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'io', 'github', 'anenasa', 'news', 'MainActivity.kt'), 'utf8');
+    assert.ok(mainActCode.includes('CHANNEL_BANNER_DURATION_MS = 3000L'), '頻道訊息列預設停留時間必須縮減至 3000ms');
+    assert.ok(!mainActCode.includes('autoHideMs = 8000L'), 'play() 不應再將頻道訊息列設為 8000ms');
+    assert.ok(mainActCode.includes('fun handleBackDismissOverlays()') && mainActCode.includes('hideChannelBanner()'), 'KEYCODE_BACK 必須優先關閉頻道訊息列與緩衝提示而非直接跳退出提醒');
+    assert.ok(mainActCode.includes('GestureDetector') && mainActCode.includes('fun classifySwipeGesture('), 'MainActivity 必須透過 GestureDetector 與 classifySwipeGesture 判別四向滑動');
+
+    const prefXml = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'res', 'layout', 'preference_layout.xml'), 'utf8');
+    assert.ok(prefXml.includes('android:textSize="18sp"') && prefXml.includes('android:textSize="13sp"'), '頻道資訊/新增頻道/系統設定項目文字須調整為 18sp/13sp 與頻道總表相當');
+    assert.ok(!prefXml.includes('30sp') && !prefXml.includes('24sp'), 'preference_layout 不應再保留 30sp/24sp 巨大字體');
   });
 
   await new Promise(resolve => server.close(resolve));

@@ -1,6 +1,9 @@
 package io.github.anenasa.news
 
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,6 +22,22 @@ class MenuFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        // 標題單行顯示：程式名稱字體稍小，Fork620 為程式名稱字體的 60%
+        val titleView = view.findViewById<TextView>(R.id.menu_title)
+        if (titleView != null) {
+            val appName = "📺 新聞直播"
+            val forkLabel = " Fork620"
+            val spannable = SpannableString(appName + forkLabel)
+            spannable.setSpan(
+                RelativeSizeSpan(0.6f),
+                appName.length,
+                appName.length + forkLabel.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            titleView.text = spannable
+        }
+
         val button = view.findViewById<Button>(R.id.channel_list)
         button?.requestFocus()
 
@@ -63,12 +82,12 @@ class MenuFragment : Fragment() {
             }
         }
 
-        // 顯示目前畫面比例設定
+        // 顯示目前畫面比例設定 (精簡標籤避免小螢幕換行)
         val aspectBtn = view.findViewById<Button>(R.id.btn_aspect_ratio)
         val modeText = when (mainAct?.aspectRatioMode) {
-            1 -> "全螢幕拉伸 (Stretch)"
-            2 -> "裁切填滿 (Crop)"
-            else -> "自動保持 (Fit 預設)"
+            1 -> "拉伸 (Stretch)"
+            2 -> "裁切 (Crop)"
+            else -> "保持 (Fit)"
         }
         aspectBtn?.text = "📐 畫面比例：$modeText"
 

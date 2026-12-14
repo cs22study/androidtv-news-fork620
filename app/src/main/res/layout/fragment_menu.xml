@@ -8,7 +8,7 @@
     android:clickable="true"
     android:focusable="false">
 
-    <!-- 左側美化側邊欄 -->
+    <!-- 左側美化側邊欄 (精簡頂部高度並全面納入捲動軸，確保各尺寸手機皆可完整操作) -->
     <LinearLayout
         android:id="@+id/sidebar_container"
         android:layout_width="270dp"
@@ -17,309 +17,358 @@
         android:background="@drawable/menu_background"
         android:elevation="8dp"
         android:orientation="vertical"
-        android:padding="12dp"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="8dp"
         android:clickable="true"
         android:focusable="false">
 
-        <!-- 頂部標題與說明 -->
+        <!-- 頂部精簡單行標題與副標 -->
         <LinearLayout
+            android:id="@+id/menu_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingHorizontal="8dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="8dp">
+            android:paddingHorizontal="6dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="4dp">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:id="@+id/menu_title"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="📺 新聞直播 Fork620"
                 android:textColor="@color/menu_text_focused"
-                android:textSize="20sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/menu_subtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
+                android:maxLines="1"
                 android:text="選單與遠端配置"
                 android:textColor="@color/menu_text_sub"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- 目前播放頻道資訊卡片 (含頻道台標 Logo) -->
-        <LinearLayout
-            android:id="@+id/menuCurrentChannelCard"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="4dp"
-            android:layout_marginBottom="8dp"
-            android:background="@drawable/category_pill_bg"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="8dp"
-            android:visibility="gone">
-
-            <ImageView
-                android:id="@+id/menuChannelLogo"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="10dp"
-                android:contentDescription="目前頻道台標"
-                android:scaleType="fitCenter" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/menuChannelName"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/menuChannelCategory"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="#93C5FD"
-                    android:textSize="11sp"
-                    android:visibility="gone" />
-            </LinearLayout>
+                android:textSize="11sp" />
         </LinearLayout>
 
         <!-- 分隔線 -->
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginHorizontal="6dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginHorizontal="4dp"
+            android:layout_marginBottom="4dp"
             android:background="#26FFFFFF" />
 
-        <!-- 功能按鈕列表 (字體與邊距精修) -->
+        <!-- 功能按鈕與資訊捲動區 (含目前頻道卡片、功能選單、區網後台網址與最下方關閉APP) -->
         <ScrollView
+            android:id="@+id/menu_scroll_view"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:scrollbars="none">
+            android:fadeScrollbars="false"
+            android:scrollbars="vertical">
 
             <LinearLayout
+                android:id="@+id/menu_scroll_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
+
+                <!-- 目前播放頻道資訊卡片 (含頻道台標 Logo，納入捲動區以防佔據小螢幕固定高度) -->
+                <LinearLayout
+                    android:id="@+id/menuCurrentChannelCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_marginBottom="6dp"
+                    android:background="@drawable/category_pill_bg"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/menuChannelLogo"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="目前頻道台標"
+                        android:scaleType="fitCenter" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/menuChannelName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/menuChannelCategory"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="#93C5FD"
+                            android:textSize="11sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
 
                 <Button
                     android:id="@+id/channel_list"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="showChannelList"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="📺 頻道總表"
                     android:textColor="@color/menu_button_text_color"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/channel_info"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="showChannelInfo"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="ℹ️ 頻道資訊"
                     android:textColor="@color/menu_button_text_color"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/new_channel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="addNewChannel"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="➕ 新增頻道"
                     android:textColor="@color/menu_button_text_color"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/btn_sync_online_feed"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="syncOnlineFeedFromMenu"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="☁️ 下載線上收藏"
                     android:textColor="@color/menu_button_text_color"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/web_admin"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="showWebAdmin"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="🌐 遠端配置 (Web後台)"
                     android:textColor="@color/menu_button_text_color"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/settings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="showSettings"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="⚙️ 系統設定"
                     android:textColor="@color/menu_button_text_color"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/channelnum_edit"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="showChannelNumEdit"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="🔢 前往頻道號碼"
                     android:textColor="@color/menu_button_text_color"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/btn_aspect_ratio"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="toggleAspectRatio"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="📐 畫面比例：保持 (Fit)"
                     android:textColor="#38BDF8"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/btn_vod_play_pause"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="onVodPlayPauseFromMenu"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="⏸ 暫停點播"
                     android:textColor="#34D399"
-                    android:textSize="16sp"
+                    android:textSize="14.5sp"
                     android:visibility="gone" />
 
                 <Button
                     android:id="@+id/btn_playback_speed"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
                     android:onClick="showPlaybackSpeedDialog"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="⚡ 點播速度：1x"
                     android:textColor="#FBBF24"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
                 <Button
                     android:id="@+id/btn_about_app"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginVertical="3dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
+                    android:nextFocusDown="@+id/btn_exit_app"
                     android:onClick="showAboutApp"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
                     android:text="ℹ️ 關於 APP (致謝與更新)"
                     android:textColor="#A7F3D0"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp" />
 
+                <!-- 分隔線 (區網後台資訊與關閉 APP 納入捲動軸) -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginHorizontal="4dp"
+                    android:layout_marginVertical="6dp"
+                    android:background="#26FFFFFF" />
+
+                <TextView
+                    android:id="@+id/menu_web_ip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="2dp"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="2dp"
+                    android:text="🌐 遠端配置就緒"
+                    android:textColor="@color/menu_accent"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/menu_back_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="6dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="6dp"
+                    android:text="💡 按返回鍵 ⮌ 或點右側畫面關閉選單"
+                    android:textColor="@color/menu_text_sub"
+                    android:textSize="11sp" />
+
+                <!-- 捲動至最下方之關閉 APP 功能 -->
                 <Button
                     android:id="@+id/btn_exit_app"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginVertical="4dp"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="4dp"
                     android:background="@drawable/menu_button"
+                    android:ellipsize="end"
                     android:gravity="center_vertical|start"
+                    android:maxLines="1"
+                    android:minHeight="40dp"
+                    android:nextFocusUp="@+id/btn_about_app"
                     android:onClick="exitApp"
-                    android:paddingHorizontal="16dp"
-                    android:paddingVertical="11dp"
-                    android:text="🚪 退出 APP"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="8dp"
+                    android:text="🚪 關閉 APP"
                     android:textColor="#F87171"
-                    android:textSize="16sp" />
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
 
             </LinearLayout>
         </ScrollView>
-
-        <!-- 底部狀態列與返回提示 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="6dp"
-            android:paddingTop="8dp">
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginBottom="8dp"
-                android:background="#26FFFFFF" />
-
-            <TextView
-                android:id="@+id/menu_web_ip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="🌐 遠端配置就緒"
-                android:textColor="@color/menu_accent"
-                android:textSize="11sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="💡 按返回鍵 ⮌ 關閉選單"
-                android:textColor="@color/menu_text_sub"
-                android:textSize="11sp" />
-        </LinearLayout>
 
     </LinearLayout>
 
